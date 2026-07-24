@@ -1,0 +1,3024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Futuristic Smart House - 3D Explorer</title>
+    <style>
+        :root {
+            --neon-cyan: #00f0ff;
+            --neon-purple: #b44dff;
+            --neon-gold: #ffb840;
+            --bg-deep: #0a0a0f;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            background: var(--bg-deep);
+            overflow: hidden;
+            font-family: 'SF Pro Display', 'Inter', 'Segoe UI', system-ui, sans-serif;
+            height: 100dvh;
+            width: 100vw;
+            position: fixed;
+            top: 0;
+            left: 0;
+            touch-action: manipulation;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+        }
+
+        /* Vignette overlay */
+        #vignette {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+            border: 2px solid transparent;
+            box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.06);
+        }
+
+        /* Scan lines */
+        #scanlines {
+            position: fixed;
+            inset: 0;
+            z-index: 3;
+            pointer-events: none;
+            opacity: 0.04;
+            background: repeating-linear-gradient(0deg,
+                    transparent,
+                    transparent 2px,
+                    rgba(0, 0, 0, 0.4) 2px,
+                    rgba(0, 0, 0, 0.4) 4px);
+        }
+
+        /* Center interaction dot */
+        #interaction-dot {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.5);
+            z-index: 10;
+            pointer-events: none;
+            transition: all 0.25s ease;
+            box-shadow: 0 0 6px rgba(255, 255, 255, 0.3);
+        }
+        #interaction-dot.active {
+            width: 22px;
+            height: 22px;
+            background: rgba(0, 240, 255, 0.9);
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.8), 0 0 40px rgba(0, 240, 255, 0.4);
+            animation: pulse-dot 0.8s ease-in-out infinite;
+        }
+        @keyframes pulse-dot {
+            0%,
+            100% {
+                box-shadow: 0 0 20px rgba(0, 240, 255, 0.8), 0 0 40px rgba(0, 240, 255, 0.4);
+            }
+            50% {
+                box-shadow: 0 0 30px rgba(0, 240, 255, 1), 0 0 60px rgba(0, 240, 255, 0.7);
+            }
+        }
+        #interaction-hint {
+            position: fixed;
+            top: calc(50% + 28px);
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            font-size: 13px;
+            letter-spacing: 0.06em;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            text-align: center;
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.6);
+            white-space: nowrap;
+        }
+        #interaction-hint.visible {
+            opacity: 1;
+        }
+
+        /* Mobile controls */
+        #mobile-controls {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 8;
+            pointer-events: none;
+        }
+        #joystick-zone {
+            position: absolute;
+            bottom: 40px;
+            left: 30px;
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.04);
+            border: 2px solid rgba(255, 255, 255, 0.15);
+            pointer-events: auto;
+            touch-action: none;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0, 240, 255, 0.5), rgba(0, 180, 220, 0.25));
+            border: 2px solid rgba(0, 240, 255, 0.7);
+            box-shadow: 0 0 18px rgba(0, 240, 255, 0.5);
+            pointer-events: none;
+            transition: box-shadow 0.2s;
+        }
+        /* 2026: swipe-anywhere look, PUBG/COD-mobile style — the hit region is
+           the whole right half of the screen, not a small fixed circle. The
+           dashed circle + icon stay as a subtle onboarding hint only, not the
+           actual interactive bounds. */
+        #look-zone {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 55%;
+            height: 100%;
+            pointer-events: auto;
+            touch-action: none;
+        }
+        #look-zone-hint {
+            position: absolute;
+            top: 80px;
+            right: 30px;
+            width: 130px;
+            height: 130px;
+            border-radius: 50%;
+            border: 2px dashed rgba(255, 255, 255, 0.12);
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.6s ease;
+        }
+        #look-icon {
+            font-size: 36px;
+            opacity: 0.4;
+            pointer-events: none;
+            animation: float-icon 2s ease-in-out infinite;
+        }
+        @keyframes float-icon {
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+            50% {
+                transform: translateY(-8px);
+            }
+        }
+
+        /* Desktop instructions */
+        #instructions {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9;
+            pointer-events: none;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 13px;
+            letter-spacing: 0.05em;
+            text-align: center;
+            transition: opacity 1s ease;
+            text-shadow: 0 0 8px rgba(0, 0, 0, 0.7);
+        }
+        #instructions span {
+            color: var(--neon-cyan);
+            font-weight: 600;
+        }
+
+        /* HUD — glassmorphism pass. Kept to the existing cyan/purple/gold
+           accent set and the same dark obsidian contrast base rather than
+           introducing new colors; the panel is a translucent blurred pill,
+           not a bright card, so it stays a HUD element instead of competing
+           with the scene for attention. */
+        #hud-bar {
+            position: fixed;
+            top: 22px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 18px;
+            background: rgba(10, 10, 20, 0.42);
+            backdrop-filter: blur(14px) saturate(1.3);
+            -webkit-backdrop-filter: blur(14px) saturate(1.3);
+            border: 1px solid rgba(0, 240, 255, 0.14);
+            border-radius: 100px;
+            pointer-events: none;
+        }
+        #hud-compass {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 1px solid rgba(0, 240, 255, 0.35);
+            position: relative;
+            flex-shrink: 0;
+        }
+        #hud-compass-needle {
+            position: absolute;
+            top: 1px;
+            left: 50%;
+            width: 2px;
+            height: 8px;
+            background: var(--neon-cyan);
+            transform-origin: 50% 9px;
+            box-shadow: 0 0 4px rgba(0, 240, 255, 0.8);
+        }
+        #hud-room-label {
+            color: #fff;
+            font-size: 14px;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            opacity: 0.9;
+            text-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+            transition: all 0.5s ease;
+        }
+
+        /* ===== Hamburger nav ===== */
+        #hamburger-btn {
+            position: fixed;
+            top: 18px;
+            left: 18px;
+            z-index: 20;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: rgba(10, 10, 20, 0.55);
+            backdrop-filter: blur(14px) saturate(1.3);
+            -webkit-backdrop-filter: blur(14px) saturate(1.3);
+            border: 1px solid rgba(0, 240, 255, 0.25);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            cursor: pointer;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease, border-color 0.3s ease;
+        }
+        #hamburger-btn.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #hamburger-btn:hover {
+            border-color: rgba(0, 240, 255, 0.6);
+        }
+        #hamburger-btn span {
+            display: block;
+            width: 18px;
+            height: 2px;
+            background: var(--neon-cyan);
+            box-shadow: 0 0 4px rgba(0, 240, 255, 0.7);
+            border-radius: 1px;
+        }
+        #room-menu-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 18;
+            background: rgba(5, 5, 10, 0.45);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+        }
+        #room-menu-overlay.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #room-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 19;
+            width: min(240px, 78vw);
+            background: rgba(10, 9, 18, 0.78);
+            backdrop-filter: blur(18px) saturate(1.3);
+            -webkit-backdrop-filter: blur(18px) saturate(1.3);
+            border-right: 1px solid rgba(0, 240, 255, 0.2);
+            box-shadow: 8px 0 40px rgba(0, 0, 0, 0.5);
+            transform: translateX(-105%);
+            transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+            padding: 84px 14px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        #room-menu.open {
+            transform: translateX(0);
+        }
+        #room-menu-title {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 11px;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+            padding: 0 10px;
+        }
+        #room-menu button {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 13px 12px;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 15px;
+            font-family: inherit;
+            text-align: left;
+            cursor: pointer;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        #room-menu button:hover,
+        #room-menu button:active {
+            background: rgba(0, 240, 255, 0.08);
+            border-color: rgba(0, 240, 255, 0.25);
+            color: #fff;
+        }
+        #room-menu .rm-icon {
+            font-size: 18px;
+            filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.3));
+        }
+
+        /* ===== Entry overlay ===== */
+        #start-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(ellipse at center, rgba(10, 10, 20, 0.55) 0%, rgba(5, 5, 10, 0.92) 100%);
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+            opacity: 1;
+            transition: opacity 1s ease;
+        }
+        #start-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        #start-card {
+            text-align: center;
+            padding: 44px 40px;
+            background: rgba(10, 10, 20, 0.5);
+            border: 1px solid rgba(0, 240, 255, 0.18);
+            border-radius: 20px;
+            backdrop-filter: blur(20px) saturate(1.3);
+            -webkit-backdrop-filter: blur(20px) saturate(1.3);
+            box-shadow: 0 0 60px rgba(0, 240, 255, 0.08), 0 20px 60px rgba(0, 0, 0, 0.5);
+            max-width: 90vw;
+        }
+        #start-title {
+            font-size: clamp(28px, 6vw, 42px);
+            font-weight: 700;
+            letter-spacing: 0.12em;
+            background: linear-gradient(120deg, var(--neon-cyan), var(--neon-purple) 60%, var(--neon-gold));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            text-shadow: 0 0 40px rgba(0, 240, 255, 0.25);
+        }
+        #start-subtitle {
+            margin-top: 8px;
+            color: rgba(255, 255, 255, 0.55);
+            font-size: 13px;
+            letter-spacing: 0.35em;
+            text-transform: uppercase;
+        }
+        #enter-btn {
+            margin-top: 34px;
+            padding: 15px 52px;
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #06121a;
+            background: linear-gradient(120deg, var(--neon-cyan), #6fe8ff);
+            border: none;
+            border-radius: 100px;
+            cursor: pointer;
+            box-shadow: 0 0 30px rgba(0, 240, 255, 0.35), 0 8px 20px rgba(0, 0, 0, 0.35);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        #enter-btn:hover {
+            transform: translateY(-1px) scale(1.03);
+            box-shadow: 0 0 44px rgba(0, 240, 255, 0.55), 0 10px 24px rgba(0, 0, 0, 0.4);
+        }
+        #enter-btn:active {
+            transform: translateY(0) scale(0.98);
+        }
+        #start-hint {
+            margin-top: 18px;
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 12px;
+            letter-spacing: 0.04em;
+        }
+
+        /* ===== Pool table tutorial modal ===== */
+        #pool-modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            background: rgba(5, 5, 10, 0.72);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        #pool-modal-overlay.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #pool-modal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.94);
+            z-index: 201;
+            width: min(520px, 88vw);
+            max-height: 88vh;
+            overflow-y: auto;
+            padding: 28px 28px 26px;
+            background: rgba(10, 10, 20, 0.85);
+            border: 1px solid rgba(0, 240, 255, 0.2);
+            border-radius: 18px;
+            backdrop-filter: blur(22px) saturate(1.3);
+            -webkit-backdrop-filter: blur(22px) saturate(1.3);
+            box-shadow: 0 0 60px rgba(0, 240, 255, 0.1), 0 20px 60px rgba(0, 0, 0, 0.55);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        #pool-modal.open {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        #pool-modal-close {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+        #pool-modal-close:hover {
+            background: rgba(255, 255, 255, 0.14);
+            color: #fff;
+        }
+        #pool-modal-icon {
+            font-size: 34px;
+            margin-bottom: 6px;
+        }
+        #pool-modal-title {
+            font-size: 21px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            background: linear-gradient(120deg, var(--neon-gold, #ffb840), #ffe0a3);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 10px;
+        }
+        #pool-modal-message {
+            color: rgba(255, 255, 255, 0.72);
+            font-size: 14px;
+            line-height: 1.55;
+            margin-bottom: 18px;
+        }
+        #pool-modal-video {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            margin-bottom: 18px;
+        }
+        #pool-modal-video iframe {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        #pool-modal-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 11px 22px;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            color: #06121a;
+            background: linear-gradient(120deg, #ffcf7a, #ffb840);
+            border-radius: 100px;
+            text-decoration: none;
+            box-shadow: 0 0 24px rgba(255, 184, 64, 0.3);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        #pool-modal-link:hover {
+            transform: translateY(-1px) scale(1.02);
+            box-shadow: 0 0 34px rgba(255, 184, 64, 0.5);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            #mobile-controls {
+                display: block;
+            }
+            #instructions {
+                bottom: 200px;
+                font-size: 11px;
+                opacity: 0.6;
+            }
+            #joystick-zone {
+                bottom: 30px;
+                left: 18px;
+                width: 120px;
+                height: 120px;
+            }
+            #joystick-knob {
+                width: 42px;
+                height: 42px;
+            }
+            #look-zone-hint {
+                top: auto;
+                bottom: 40px;
+                right: 18px;
+                width: 110px;
+                height: 110px;
+            }
+            #hud-bar {
+                top: 14px;
+                padding: 6px 14px;
+            }
+            #hud-room-label {
+                font-size: 12px;
+            }
+            #hamburger-btn {
+                top: 12px;
+                left: 12px;
+                width: 40px;
+                height: 40px;
+            }
+            #start-card {
+                padding: 32px 26px;
+            }
+            #enter-btn {
+                padding: 14px 44px;
+            }
+        }
+        @media (max-width: 400px) {
+            #joystick-zone {
+                bottom: 20px;
+                left: 10px;
+                width: 100px;
+                height: 100px;
+            }
+            #joystick-knob {
+                width: 34px;
+                height: 34px;
+            }
+            #look-zone-hint {
+                bottom: 25px;
+                right: 10px;
+                width: 90px;
+                height: 90px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="vignette"></div>
+    <div id="scanlines"></div>
+    <div id="interaction-dot"></div>
+    <div id="interaction-hint"></div>
+    <div id="hud-bar">
+        <div id="hud-compass"><div id="hud-compass-needle"></div></div>
+        <div id="hud-room-label">ENTRANCE</div>
+    </div>
+    <div id="instructions">
+        <span>WASD</span> Move &nbsp;|&nbsp; <span>Mouse</span> Look &nbsp;|&nbsp; <span>Click</span> Door &nbsp;|&nbsp; <span>ESC</span> Unlock
+    </div>
+
+    <div id="mobile-controls">
+        <div id="joystick-zone">
+            <div id="joystick-knob"></div>
+        </div>
+        <div id="look-zone">
+            <div id="look-zone-hint"><div id="look-icon">👁️</div></div>
+        </div>
+    </div>
+
+    <div id="hamburger-btn" aria-label="Room menu"><span></span><span></span><span></span></div>
+    <div id="room-menu-overlay"></div>
+    <nav id="room-menu">
+        <div id="room-menu-title">Jump to a Room</div>
+        <button type="button" data-room="hallway"><span class="rm-icon">🏛️</span>Hallway</button>
+        <button type="button" data-room="living"><span class="rm-icon">🛋️</span>Living Room</button>
+        <button type="button" data-room="bedroom"><span class="rm-icon">🛏️</span>Bedroom</button>
+        <button type="button" data-room="kitchen"><span class="rm-icon">🍳</span>Kitchen</button>
+        <button type="button" data-room="gameroom"><span class="rm-icon">🎮</span>Game Room</button>
+        <button type="button" data-room="porch"><span class="rm-icon">🚪</span>Front Porch</button>
+    </nav>
+
+    <div id="start-overlay">
+        <div id="start-card">
+            <div id="start-title">SMART HOUSE</div>
+            <div id="start-subtitle">3D EXPLORER</div>
+            <button type="button" id="enter-btn">Enter</button>
+            <div id="start-hint">Tap Enter to open the front door</div>
+        </div>
+    </div>
+
+    <div id="pool-modal-overlay"></div>
+    <div id="pool-modal" role="dialog" aria-label="Learn to play pool">
+        <button type="button" id="pool-modal-close" aria-label="Close">✕</button>
+        <div id="pool-modal-icon">🎱</div>
+        <div id="pool-modal-title">Learn How to Play Pool</div>
+        <div id="pool-modal-message">New to the table? Here's a great beginner's tutorial covering the bridge hand, grip, stance, and stroke — everything you need to start sinking shots.</div>
+        <div id="pool-modal-video">
+            <iframe id="pool-modal-iframe" src="" title="Pool tutorial" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
+        </div>
+        <a id="pool-modal-link" href="https://www.youtube.com/watch?v=YIsEqTna2Ao" target="_blank" rel="noopener noreferrer">Open in YouTube ↗</a>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+        // Hooks for real furniture models — no .glb assets are supplied yet, so these
+        // stay unused until you drop model files in. See loadFurnitureModel() below.
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+        // Rounded-corner box geometry — the single biggest lever for making
+        // procedural furniture (cushions, mattresses, pillows) read as
+        // upholstered rather than "cardboard boxes in a room".
+        import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+        // ==================== DOM ELEMENTS ====================
+        const container = document.getElementById('canvas-container');
+        const interactionDot = document.getElementById('interaction-dot');
+        const interactionHint = document.getElementById('interaction-hint');
+        const hudRoomLabel = document.getElementById('hud-room-label');
+        const hudCompassNeedle = document.getElementById('hud-compass-needle');
+        const instructionsEl = document.getElementById('instructions');
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+        const lookZone = document.getElementById('look-zone');
+        const mobileControls = document.getElementById('mobile-controls');
+        const startOverlay = document.getElementById('start-overlay');
+        const enterBtn = document.getElementById('enter-btn');
+        const hamburgerBtn = document.getElementById('hamburger-btn');
+        const roomMenu = document.getElementById('room-menu');
+        const roomMenuOverlay = document.getElementById('room-menu-overlay');
+        const poolModal = document.getElementById('pool-modal');
+        const poolModalOverlay = document.getElementById('pool-modal-overlay');
+        const poolModalClose = document.getElementById('pool-modal-close');
+        const poolModalIframe = document.getElementById('pool-modal-iframe');
+
+        // ==================== DEVICE DETECTION ====================
+        // 2026: coarse-pointer + maxTouchPoints instead of UA sniffing — holds up
+        // correctly on foldables, tablets, and VisionOS browsers where a UA regex
+        // guesses wrong. UA string is kept only as a low-priority tie-breaker log.
+        const isTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+        const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+        const isMobile = coarsePointer || (isTouch && window.innerWidth < 1024);
+        if (isMobile) {
+            mobileControls.style.display = 'block';
+            instructionsEl.textContent = 'Move · Look · Tap door to open';
+            instructionsEl.style.bottom = '185px';
+        }
+
+        // ==================== PERFORMANCE TIER ====================
+        // Heuristic device classification. None of these signals are perfectly
+        // reliable alone (deviceMemory/hardwareConcurrency are absent on iOS
+        // Safari entirely, GPU string can be masked) — combined they're a decent
+        // low/mid/high guess without needing an actual benchmark pass on load.
+        function detectGPUString() {
+            try {
+                const gl = document.createElement('canvas').getContext('webgl');
+                const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+                return dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
+            } catch (e) { return ''; }
+        }
+        function detectTier() {
+            const mem = navigator.deviceMemory || (isMobile ? 3 : 6); // undefined on iOS/Firefox — assume mid
+            const cores = navigator.hardwareConcurrency || (isMobile ? 4 : 6);
+            const gpuStr = detectGPUString();
+            const knownLowGPU = /Mali-4|Adreno 3|Adreno 4|PowerVR SGX|Mali-T7/i.test(gpuStr);
+            const knownHighGPU = /Apple M|Apple A1[5-9]|RTX|Radeon RX|Adreno 7/i.test(gpuStr);
+
+            if (knownLowGPU || mem <= 3 || cores <= 4) return 'low';
+            if (!isMobile && (knownHighGPU || (mem >= 8 && cores >= 8))) return 'high';
+            return 'mid';
+        }
+        const deviceTier = detectTier();
+
+        const TIER_SETTINGS = {
+            low:  { particleCount: 80,  shadowsEnabled: false, shadowSize: 512,  shadowType: THREE.BasicShadowMap,  bloom: false, pixelRatioMax: 1.0, reflectionProbe: false },
+            mid:  { particleCount: 200, shadowsEnabled: true,  shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, bloom: true,  pixelRatioMax: 1.5, reflectionProbe: false },
+            high: { particleCount: 300, shadowsEnabled: true,  shadowSize: 2048, shadowType: THREE.VSMShadowMap,     bloom: true,  pixelRatioMax: 2.0, reflectionProbe: true },
+        };
+        const tierCfg = TIER_SETTINGS[deviceTier];
+        console.log(`🎛️ Performance tier: ${deviceTier}`, tierCfg);
+
+        // ==================== THREE.JS SETUP ====================
+        // Dynamic resolution scaling state — pixelRatio steps down under FPS
+        // pressure and climbs back once frame time recovers. Ceiling is set by tier.
+        const PIXEL_RATIO_STEPS = [1.0, 1.4, 1.7, 2.0].filter(v => v <= tierCfg.pixelRatioMax);
+        if (PIXEL_RATIO_STEPS[PIXEL_RATIO_STEPS.length - 1] !== tierCfg.pixelRatioMax) {
+            PIXEL_RATIO_STEPS.push(tierCfg.pixelRatioMax);
+        }
+        let pixelRatioStepIdx = PIXEL_RATIO_STEPS.length - 1; // start at tier ceiling, capped by device DPR
+        const deviceDPR = window.devicePixelRatio || 1;
+
+        let renderer;
+        try {
+            renderer = new THREE.WebGLRenderer({ antialias: deviceTier !== 'low', alpha: false, powerPreference: 'high-performance' });
+        } catch (err) {
+            container.innerHTML = '<div style="color:#e8e0cc;font-family:sans-serif;padding:40px;text-align:center;">This device/browser doesn\'t support WebGL, so the 3D house can\'t load here. Try a recent Chrome, Safari, or Edge.</div>';
+            throw err;
+        }
+        renderer.setPixelRatio(Math.min(PIXEL_RATIO_STEPS[pixelRatioStepIdx], deviceDPR));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = tierCfg.shadowsEnabled;
+        renderer.shadowMap.type = tierCfg.shadowType;
+        renderer.shadowMap.autoUpdate = tierCfg.shadowsEnabled;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        container.appendChild(renderer.domElement);
+
+        // 2026: WebGL context loss recovery — iOS Safari reclaims GPU contexts
+        // aggressively on backgrounding; without this the scene freezes on black.
+        let renderingPaused = false;
+        renderer.domElement.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            renderingPaused = true;
+            console.warn('WebGL context lost — pausing render loop.');
+        }, false);
+        renderer.domElement.addEventListener('webglcontextrestored', () => {
+            console.log('WebGL context restored — resuming.');
+            renderingPaused = false;
+        }, false);
+
+        // 2026: pause rendering entirely on background tab / app switch — the
+        // biggest single battery win available here, since a backgrounded
+        // WebGL loop still burns GPU on many mobile browsers otherwise.
+        document.addEventListener('visibilitychange', () => {
+            renderingPaused = document.hidden;
+        });
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#0a0a14');
+        scene.fog = new THREE.Fog('#0a0a14', 6, 28);
+
+        const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.3, 40);
+        camera.position.set(0, 1.6, -3.2);
+        camera.lookAt(0, 1.6, 4);
+
+        // ==================== POST-PROCESSING ====================
+        // Bloom only — on mid/high tier. Motion blur (AfterImagePass) and TAA
+        // are skipped deliberately: AfterImage-based blur reads as smeary rather
+        // than cinematic without per-object motion vectors, and true TAA needs
+        // WebGPU/TSL's node material system to do properly. Bloom alone gets
+        // most of the "no longer feels digital" result you're after on the neon
+        // strips without those tradeoffs.
+        let composer = null, bloomPass = null;
+        if (tierCfg.bloom) {
+            composer = new EffectComposer(renderer);
+            composer.addPass(new RenderPass(scene, camera));
+            bloomPass = new UnrealBloomPass(
+                new THREE.Vector2(window.innerWidth, window.innerHeight),
+                0.55,  // strength
+                0.4,   // radius
+                0.82,  // luminance threshold — keeps bloom on neon strips/emissive, not flat-lit walls
+            );
+            composer.addPass(bloomPass);
+            composer.addPass(new OutputPass());
+        }
+
+        // ==================== LIGHTING ====================
+        const ambientLight = new THREE.AmbientLight('#2a2a40', 1.8);
+        scene.add(ambientLight);
+
+        const hemisphereLight = new THREE.HemisphereLight('#8899cc', '#332244', 0.7);
+        scene.add(hemisphereLight);
+
+        // Main directional light (simulates skylight through windows)
+        const sunLight = new THREE.DirectionalLight('#fffef5', 2.5);
+        sunLight.position.set(8, 12, -3);
+        sunLight.castShadow = tierCfg.shadowsEnabled;
+        sunLight.shadow.mapSize.width = tierCfg.shadowSize;
+        sunLight.shadow.mapSize.height = tierCfg.shadowSize;
+        sunLight.shadow.camera.near = 0.5;
+        sunLight.shadow.camera.far = 50;
+        sunLight.shadow.camera.left = -15;
+        sunLight.shadow.camera.right = 15;
+        sunLight.shadow.camera.top = 15;
+        sunLight.shadow.camera.bottom = -15;
+        sunLight.shadow.bias = -0.0004;
+        sunLight.shadow.normalBias = 0.02;
+        if (tierCfg.shadowType === THREE.VSMShadowMap) {
+            sunLight.shadow.radius = 3; // VSM-specific soft-edge control
+        }
+        scene.add(sunLight);
+
+        // ==================== MATERIALS ====================
+        const wallMaterial = new THREE.MeshStandardMaterial({
+            color: '#e8e4dd',
+            roughness: 0.55,
+            metalness: 0.05,
+        });
+        const wallMaterialDark = new THREE.MeshStandardMaterial({
+            color: '#d5d0c8',
+            roughness: 0.5,
+            metalness: 0.08,
+        });
+        const floorMaterial = new THREE.MeshStandardMaterial({
+            color: '#1a1a22',
+            roughness: 0.3,
+            metalness: 0.4,
+        });
+        const ceilingMaterial = new THREE.MeshStandardMaterial({
+            color: '#f4f2ed',
+            roughness: 0.7,
+            metalness: 0.02,
+        });
+        const doorMaterialClosed = new THREE.MeshStandardMaterial({
+            color: '#3a3a48',
+            roughness: 0.25,
+            metalness: 0.6,
+        });
+        const doorMaterialHighlight = new THREE.MeshStandardMaterial({
+            color: '#5a5a70',
+            roughness: 0.2,
+            metalness: 0.7,
+            emissive: '#001122',
+            emissiveIntensity: 0.3,
+        });
+        const neonMaterial = new THREE.MeshStandardMaterial({
+            color: '#00f0ff',
+            roughness: 0.1,
+            metalness: 0.1,
+            emissive: '#00f0ff',
+            emissiveIntensity: 2.5,
+        });
+        const neonPurpleMaterial = new THREE.MeshStandardMaterial({
+            color: '#b44dff',
+            roughness: 0.1,
+            metalness: 0.1,
+            emissive: '#b44dff',
+            emissiveIntensity: 2.5,
+        });
+        const neonGoldMaterial = new THREE.MeshStandardMaterial({
+            color: '#ffcf7a',
+            roughness: 0.1,
+            metalness: 0.1,
+            emissive: '#ffb840',
+            emissiveIntensity: 2.2,
+        });
+        const glassMaterial = new THREE.MeshPhysicalMaterial({
+            color: '#cceeff',
+            roughness: 0.08,
+            metalness: 0.05,
+            transparent: true,
+            opacity: 0.35,
+            envMapIntensity: 0.4,
+        });
+        const trimMaterial = new THREE.MeshStandardMaterial({
+            color: '#1c1c24',
+            roughness: 0.3,
+            metalness: 0.7,
+        });
+
+        // ==================== SCENE OBJECTS ====================
+        const allObjects = [];
+        // Clickable/tappable props beyond doors — populated as they're built
+        // below (currently just the living-room TV). Consumed by the
+        // raycasting/interaction system further down the file.
+        const interactiveProps = []; // { mesh, name, hint, baseIntensity, hoverIntensity, onInteract }
+        const doorGroups = [];
+        const doorData = []; // { group, mesh, targetAngle, currentAngle, hingeWorld, openDirection, doorwayMin, doorwayMax }
+
+        function addToScene(obj) {
+            scene.add(obj);
+            allObjects.push(obj);
+            return obj;
+        }
+
+        // --- FLOOR ---
+        const floorGeo = new THREE.PlaneGeometry(12, 10);
+        const floor = new THREE.Mesh(floorGeo, floorMaterial);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.set(0, 0.001, 0);
+        floor.receiveShadow = true;
+        addToScene(floor);
+
+        // Floor grid lines (futuristic neon grid)
+        function createFloorGrid() {
+            const gridGroup = new THREE.Group();
+            const gridMat = new THREE.MeshBasicMaterial({
+                color: '#00f0ff',
+                transparent: true,
+                opacity: 0.13,
+                depthWrite: false,
+            });
+            const lineWidth = 0.015;
+            const lineHeight = 0.003;
+            for (let x = -5.5; x <= 5.5; x += 1.0) {
+                const lineGeo = new THREE.BoxGeometry(lineWidth, lineHeight, 10.02);
+                const line = new THREE.Mesh(lineGeo, gridMat);
+                line.position.set(x, 0.006, 0);
+                gridGroup.add(line);
+            }
+            for (let z = -4.5; z <= 4.5; z += 1.0) {
+                const lineGeo = new THREE.BoxGeometry(12.02, lineHeight, lineWidth);
+                const line = new THREE.Mesh(lineGeo, gridMat);
+                line.position.set(0, 0.006, z);
+                gridGroup.add(line);
+            }
+            return gridGroup;
+        }
+        const floorGrid = createFloorGrid();
+        addToScene(floorGrid);
+
+        // --- EXTERIOR PLATFORM (front porch) ---
+        const porchGeo = new THREE.PlaneGeometry(3, 2.5);
+        const porchMat = new THREE.MeshStandardMaterial({
+            color: '#252530',
+            roughness: 0.35,
+            metalness: 0.5,
+        });
+        const porch = new THREE.Mesh(porchGeo, porchMat);
+        porch.rotation.x = -Math.PI / 2;
+        porch.position.set(0, 0.002, -5.2);
+        porch.receiveShadow = true;
+        addToScene(porch);
+        // Porch grid
+        const porchGridGroup = new THREE.Group();
+        const porchGridMat = new THREE.MeshBasicMaterial({
+            color: '#ffb840',
+            transparent: true,
+            opacity: 0.18,
+            depthWrite: false,
+        });
+        for (let px = -1.2; px <= 1.2; px += 0.6) {
+            const plGeo = new THREE.BoxGeometry(0.012, 0.003, 2.52);
+            const pl = new THREE.Mesh(plGeo, porchGridMat);
+            pl.position.set(px, 0.007, -5.2);
+            porchGridGroup.add(pl);
+        }
+        for (let pz = -6.3; pz <= -4.1; pz += 0.6) {
+            const plGeo = new THREE.BoxGeometry(3.02, 0.003, 0.012);
+            const pl = new THREE.Mesh(plGeo, porchGridMat);
+            pl.position.set(0, 0.007, pz);
+            porchGridGroup.add(pl);
+        }
+        addToScene(porchGridGroup);
+
+        // --- Helper: create wall segment ---
+        function createWall(x, y, z, w, h, d, material = wallMaterial) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mesh = new THREE.Mesh(geo, material);
+            mesh.position.set(x, y, z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            addToScene(mesh);
+            return mesh;
+        }
+
+        // --- Helper: create neon strip ---
+        function createNeonStrip(x, y, z, w, h, d, colorMat = neonMaterial) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mesh = new THREE.Mesh(geo, colorMat);
+            mesh.position.set(x, y, z);
+            mesh.renderOrder = 1;
+            mesh.material.depthTest = true;
+            mesh.material.depthWrite = true;
+            addToScene(mesh);
+            return mesh;
+        }
+
+        // ==================== BUILD HOUSE ====================
+        const WALL_H = 2.8;
+        const WALL_T = 0.15;
+        const HALF_WALL_H = WALL_H / 2;
+
+        // Staircase / upper-floor constants — declared here (not down in the
+        // COLLISION section where they're conceptually grouped) because the
+        // ceiling hole and staircase mesh below are built during this same
+        // house-construction pass and need them immediately.
+        const STAIR_X_MIN = -0.5, STAIR_X_MAX = 0.3;
+        const STAIR_Z_MIN = -0.55, STAIR_Z_MAX = 1.55;
+        const GROUND_EYE_Y = 1.6;
+        const UPPER_EYE_Y = WALL_H + 1.6;
+
+        // --- EXTERIOR WALLS ---
+        // North wall (Z = -4): left segment + right segment with front door gap
+        createWall(-3.25, HALF_WALL_H, -4, 4.5, WALL_H, WALL_T, wallMaterial); // left of front door
+        createWall(3.25, HALF_WALL_H, -4, 4.5, WALL_H, WALL_T, wallMaterial); // right of front door
+        // South wall (Z = 4)
+        createWall(0, HALF_WALL_H, 4, 11, WALL_H, WALL_T, wallMaterial);
+        // West wall (X = -5)
+        createWall(-5, HALF_WALL_H, 0, WALL_T, WALL_H, 9, wallMaterial);
+        // East wall (X = 5)
+        createWall(5, HALF_WALL_H, 0, WALL_T, WALL_H, 9, wallMaterial);
+
+        // --- INTERIOR WALLS ---
+        // Wall between hallway & living room (X = -1): segments with archway gap
+        createWall(-1, HALF_WALL_H, -2.8, WALL_T, WALL_H, 3.4, wallMaterialDark); // upper segment
+        createWall(-1, HALF_WALL_H, 2.8, WALL_T, WALL_H, 3.4, wallMaterialDark); // lower segment
+        // (archway gap at Z from -0.9 to 0.9)
+
+        // Wall between hallway & bedroom (X = 1, Z from -4 to 0): with door gap
+        createWall(1, HALF_WALL_H, -3.25, WALL_T, WALL_H, 2.5, wallMaterialDark); // above bedroom door
+        createWall(1, HALF_WALL_H, -0.3, WALL_T, WALL_H, 1.0, wallMaterialDark); // below bedroom door — gap: Z -2.0 to -0.8
+        // (bedroom door gap at Z ≈ -2)
+
+        // Wall between hallway & kitchen (X = 1, Z from 0 to 4): with door gap
+        createWall(1, HALF_WALL_H, 1.0, WALL_T, WALL_H, 2.0, wallMaterialDark); // above kitchen door — gap: Z 2.0 to 3.2
+        createWall(1, HALF_WALL_H, 3.6, WALL_T, WALL_H, 0.8, wallMaterialDark); // below kitchen door
+        // (kitchen door gap at Z ≈ 2)
+
+        // Wall between bedroom & kitchen (Z = 0, X from 1 to 5)
+        createWall(3, HALF_WALL_H, 0, 4, WALL_H, WALL_T, wallMaterialDark);
+
+        // --- CEILING (punched with a stairwell opening — see staircase below) ---
+        // Four pieces instead of one plane: the gap between them is the hole
+        // the staircase rises through. Hole footprint matches STAIR_X_MIN/MAX
+        // and STAIR_Z_MIN/MAX (with a little extra margin) so the physical
+        // opening lines up with where the player's eye height actually climbs.
+        const HOLE_X_MIN = -0.55, HOLE_X_MAX = 0.35, HOLE_Z_MIN = -0.65, HOLE_Z_MAX = 1.65;
+        function addFloorSlab(x1, x2, z1, z2, y, material, castsShadow, faceUp = false) {
+            const w = x2 - x1, d = z2 - z1;
+            const geo = new THREE.PlaneGeometry(w, d);
+            const mesh = new THREE.Mesh(geo, material);
+            // rotation.x = +PI/2 faces DOWN (for ceilings, seen from below);
+            // -PI/2 faces UP (for floors, seen from above — where the player
+            // actually stands). Using the same sign for both was the bug:
+            // the upper floor's front face pointed away from the player,
+            // so with a single-sided material it just wasn't drawn at all —
+            // you could see straight through to the ground floor below.
+            mesh.rotation.x = faceUp ? -Math.PI / 2 : Math.PI / 2;
+            mesh.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+            mesh.receiveShadow = true;
+            if (castsShadow) mesh.castShadow = true;
+            addToScene(mesh);
+            return mesh;
+        }
+        [
+            [-5.65, HOLE_X_MIN, -4.65, 4.65], // west of hole
+            [HOLE_X_MAX, 5.65, -4.65, 4.65], // east of hole
+            [HOLE_X_MIN, HOLE_X_MAX, -4.65, HOLE_Z_MIN], // north of hole
+            [HOLE_X_MIN, HOLE_X_MAX, HOLE_Z_MAX, 4.65], // south of hole
+        ].forEach(([x1, x2, z1, z2]) => addFloorSlab(x1, x2, z1, z2, WALL_H - 0.01, ceilingMaterial, false));
+
+        // --- UPSTAIRS: GAME ROOM SHELL ---
+        // Open-plan loft directly above the ground floor's footprint, reached
+        // by the staircase. No interior partitions (see upperWallColliders).
+        const upperFloorMaterial = new THREE.MeshStandardMaterial({
+            color: '#241a14', roughness: 0.55, metalness: 0.15,
+        });
+        const upperCenterY = WALL_H + HALF_WALL_H;
+        createWall(0, upperCenterY, -4, 11, WALL_H, WALL_T, wallMaterial); // north
+        createWall(0, upperCenterY, 4, 11, WALL_H, WALL_T, wallMaterial); // south
+        createWall(-5, upperCenterY, 0, WALL_T, WALL_H, 9, wallMaterial); // west
+        createWall(5, upperCenterY, 0, WALL_T, WALL_H, 9, wallMaterial); // east
+        // Punched floor for the game room, matching the ceiling hole below it
+        [
+            [-5.65, HOLE_X_MIN, -4.65, 4.65],
+            [HOLE_X_MAX, 5.65, -4.65, 4.65],
+            [HOLE_X_MIN, HOLE_X_MAX, -4.65, HOLE_Z_MIN],
+            [HOLE_X_MIN, HOLE_X_MAX, HOLE_Z_MAX, 4.65],
+        ].forEach(([x1, x2, z1, z2]) => addFloorSlab(x1, x2, z1, z2, WALL_H, upperFloorMaterial, false, true));
+        // Roof
+        const roofGeo = new THREE.PlaneGeometry(11.3, 9.3);
+        const roof = new THREE.Mesh(roofGeo, ceilingMaterial);
+        roof.rotation.x = Math.PI / 2;
+        roof.position.set(0, WALL_H * 2 - 0.01, 0);
+        roof.receiveShadow = true;
+        addToScene(roof);
+
+        // Guard rail around the stairwell opening upstairs — thin posts + a
+        // top rail on the two open (non-wall) edges of the hole.
+        const railMat = new THREE.MeshStandardMaterial({ color: '#c9a15a', roughness: 0.3, metalness: 0.8 });
+        function addRailSegment(x1, z1, x2, z2) {
+            const len = Math.hypot(x2 - x1, z2 - z1);
+            const midX = (x1 + x2) / 2, midZ = (z1 + z2) / 2;
+            const angle = Math.atan2(x2 - x1, z2 - z1);
+            const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, len, 8), railMat);
+            topRail.rotation.x = Math.PI / 2;
+            topRail.rotation.z = angle;
+            topRail.position.set(midX, WALL_H + 0.9, midZ);
+            addToScene(topRail);
+            const postCount = Math.max(2, Math.round(len / 0.5));
+            for (let i = 0; i <= postCount; i++) {
+                const t = i / postCount;
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.9, 6), railMat);
+                post.position.set(x1 + (x2 - x1) * t, WALL_H + 0.45, z1 + (z2 - z1) * t);
+                addToScene(post);
+            }
+        }
+        addRailSegment(HOLE_X_MIN, HOLE_Z_MIN, HOLE_X_MAX, HOLE_Z_MIN); // north edge of the hole
+        addRailSegment(HOLE_X_MIN, HOLE_Z_MIN, HOLE_X_MIN, HOLE_Z_MAX); // west edge
+        addRailSegment(HOLE_X_MAX, HOLE_Z_MIN, HOLE_X_MAX, HOLE_Z_MAX); // east edge
+        // (South edge intentionally left open — it's the natural walk-off
+        // point from stairs to landing; railing straight across it would
+        // visually block the exact path we're trying to keep clear.)
+
+        // --- STAIRCASE ---
+        // Purely visual steps + stringers/handrails; the actual walkable
+        // volume and eye-height interpolation are driven by STAIR_X_MIN/MAX
+        // and STAIR_Z_MIN/MAX in the animate loop, which this geometry mirrors.
+        (function createStaircase() {
+            const stepCount = 16;
+            const runStart = STAIR_Z_MIN + 0.05, runEnd = STAIR_Z_MAX - 0.05;
+            const stepDepth = (runEnd - runStart) / stepCount;
+            const stepRise = WALL_H / stepCount;
+            const stepWidth = (STAIR_X_MAX - STAIR_X_MIN) - 0.1;
+            const stepMat = new THREE.MeshStandardMaterial({ color: '#2c2430', roughness: 0.5, metalness: 0.2 });
+            const treadMat = new THREE.MeshStandardMaterial({ color: '#3a3040', roughness: 0.4, metalness: 0.25, emissive: '#1a1020', emissiveIntensity: 0.15 });
+            for (let i = 0; i < stepCount; i++) {
+                const z = runStart + stepDepth * (i + 0.5);
+                const topY = stepRise * (i + 1);
+                // Riser (vertical face) + tread (walking surface) as one solid block from the floor up
+                const step = new THREE.Mesh(new THREE.BoxGeometry(stepWidth, topY, stepDepth * 0.96), stepMat);
+                step.position.set((STAIR_X_MIN + STAIR_X_MAX) / 2, topY / 2, z);
+                step.castShadow = true; step.receiveShadow = true;
+                addToScene(step);
+                const tread = new THREE.Mesh(new THREE.BoxGeometry(stepWidth, 0.02, stepDepth * 0.96), treadMat);
+                tread.position.set((STAIR_X_MIN + STAIR_X_MAX) / 2, topY + 0.01, z);
+                tread.receiveShadow = true;
+                addToScene(tread);
+            }
+            // Handrails on both sides, sloped to match the stair pitch.
+            // Cylinder's default long axis is Y; the rail needs to run along
+            // Z while rising in Y, which means rotating around the X axis
+            // (rotating around Z, as a previous version of this did, tilts
+            // the rail sideways across X instead — which is what produced
+            // the two rails visibly crossing through the stairwell).
+            const railLen = Math.hypot(runEnd - runStart, WALL_H);
+            const railTilt = Math.atan2(runEnd - runStart, WALL_H);
+            [STAIR_X_MIN + 0.06, STAIR_X_MAX - 0.06].forEach(x => {
+                const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, railLen, 8), railMat);
+                rail.rotation.x = railTilt;
+                rail.position.set(x, WALL_H / 2 + 0.55, (runStart + runEnd) / 2);
+                addToScene(rail);
+                const postSpacing = 0.5;
+                const postCount = Math.round((runEnd - runStart) / postSpacing);
+                for (let i = 0; i <= postCount; i++) {
+                    const t = i / postCount;
+                    const z = runStart + (runEnd - runStart) * t;
+                    const y = stepRise * Math.round(t * stepCount);
+                    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.85, 6), railMat);
+                    post.position.set(x, y + 0.42, z);
+                    addToScene(post);
+                }
+            });
+            // A warm strip light under the stringer for a "floating stairs" glow
+            const glowStrip = new THREE.Mesh(
+                new THREE.BoxGeometry(STAIR_X_MAX - STAIR_X_MIN + 0.1, 0.02, runEnd - runStart),
+                new THREE.MeshStandardMaterial({ color: '#3a2a10', emissive: '#c9a15a', emissiveIntensity: 0.6, roughness: 0.6 })
+            );
+            glowStrip.position.set((STAIR_X_MIN + STAIR_X_MAX) / 2, 0.015, (runStart + runEnd) / 2);
+            addToScene(glowStrip);
+        })();
+
+        // --- NEON STRIPS (futuristic edge lighting) ---
+        const stripH = 0.04;
+        const stripD = 0.06;
+        // Along wall tops - living room
+        createNeonStrip(-3, WALL_H - 0.03, -3.9, 5, stripH, stripD, neonMaterial);
+        createNeonStrip(-3, WALL_H - 0.03, 3.9, 5, stripH, stripD, neonMaterial);
+        createNeonStrip(-4.9, WALL_H - 0.03, 0, stripD, stripH, 7, neonMaterial);
+        // Hallway
+        createNeonStrip(0, WALL_H - 0.03, -3.9, 1.6, stripH, stripD, neonPurpleMaterial);
+        createNeonStrip(0, WALL_H - 0.03, 3.9, 1.6, stripH, stripD, neonPurpleMaterial);
+        // Bedroom
+        createNeonStrip(3, WALL_H - 0.03, -3.9, 3.5, stripH, stripD, neonPurpleMaterial);
+        createNeonStrip(4.9, WALL_H - 0.03, -2, stripD, stripH, 3, neonPurpleMaterial);
+        // Kitchen
+        createNeonStrip(3, WALL_H - 0.03, 3.9, 3.5, stripH, stripD, neonMaterial);
+        createNeonStrip(4.9, WALL_H - 0.03, 2, stripD, stripH, 3, neonMaterial);
+
+        // Baseboard neon
+        const baseH = 0.03;
+        createNeonStrip(0, 0.08, -3.92, 9.5, baseH, 0.04, neonMaterial);
+        createNeonStrip(0, 0.08, 3.92, 9.5, baseH, 0.04, neonMaterial);
+
+        // --- GAME ROOM TRIM (upstairs) ---
+        // Same wall-top + baseboard treatment as downstairs so the loft reads
+        // as a finished room rather than a bare box tacked on above the house.
+        createNeonStrip(0, upperCenterY + HALF_WALL_H - 0.03, -3.92, 10.6, stripH, stripD, neonGoldMaterial); // north top
+        createNeonStrip(0, upperCenterY + HALF_WALL_H - 0.03, 3.92, 10.6, stripH, stripD, neonGoldMaterial); // south top
+        createNeonStrip(-4.92, upperCenterY + HALF_WALL_H - 0.03, 0, stripD, stripH, 8.6, neonPurpleMaterial); // west top
+        createNeonStrip(4.92, upperCenterY + HALF_WALL_H - 0.03, 0, stripD, stripH, 8.6, neonPurpleMaterial); // east top
+        createNeonStrip(0, WALL_H + 0.08, -3.92, 9.5, baseH, 0.04, neonGoldMaterial); // north baseboard
+        createNeonStrip(0, WALL_H + 0.08, 3.92, 9.5, baseH, 0.04, neonGoldMaterial); // south baseboard
+        createNeonStrip(-4.92, WALL_H + 0.08, 0, 0.04, baseH, 8.5, neonPurpleMaterial); // west baseboard
+        createNeonStrip(4.92, WALL_H + 0.08, 0, 0.04, baseH, 8.5, neonPurpleMaterial); // east baseboard
+
+        // --- GLASS PANELS (large windows on exterior walls) ---
+        const glassMeshes = [];
+        function createGlassPanel(x, y, z, w, h) {
+            const geo = new THREE.BoxGeometry(w, h, 0.04);
+            const mesh = new THREE.Mesh(geo, glassMaterial);
+            mesh.position.set(x, y, z);
+            mesh.renderOrder = 2;
+            mesh.material.depthWrite = true;
+            addToScene(mesh);
+            glassMeshes.push(mesh);
+            // Thin frame
+            const frameGeo = new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.06);
+            const frame = new THREE.Mesh(frameGeo, trimMaterial);
+            frame.position.copy(mesh.position);
+            frame.renderOrder = 1;
+            addToScene(frame);
+            return { glass: mesh, frame };
+        }
+        // Living room west wall windows
+        createGlassPanel(-5, 1.5, -2, 0.04, 2.0);
+        createGlassPanel(-5, 1.5, 2, 0.04, 2.0);
+        // Bedroom east wall window
+        createGlassPanel(5, 1.5, -1.5, 0.04, 1.6);
+        // Kitchen east wall window
+        createGlassPanel(5, 1.5, 2.5, 0.04, 1.6);
+        // South wall windows
+        createGlassPanel(-2.5, 1.5, 4, 2.5, 1.8);
+        createGlassPanel(2.5, 1.5, 4, 2.5, 1.8);
+
+        // Game room windows (upstairs)
+        createGlassPanel(-5, upperCenterY, -1.5, 0.04, 1.8);
+        createGlassPanel(5, upperCenterY, 3.3, 0.04, 1.8);
+
+        // --- REFLECTION PROBE (high tier only) ---
+        // Real-time CubeCamera env map instead of a static HDR file — gets the
+        // "windows look real" result item #16 asked for without needing an
+        // external .hdr asset. Updated every 15 frames from animate(), not every
+        // frame — a full 6-face cubemap re-render per frame is not worth the cost
+        // for glass panels that barely move relative to the room.
+        let cubeCamera = null, cubeRenderTarget = null;
+        if (tierCfg.reflectionProbe) {
+            cubeRenderTarget = new THREE.WebGLCubeRenderTarget(128, {
+                generateMipmaps: true,
+                minFilter: THREE.LinearMipmapLinearFilter,
+            });
+            cubeCamera = new THREE.CubeCamera(0.1, 30, cubeRenderTarget);
+            cubeCamera.position.set(0, 1.6, 0);
+            scene.add(cubeCamera);
+            glassMaterial.envMap = cubeRenderTarget.texture;
+            glassMaterial.envMapIntensity = 0.6;
+        }
+
+        // --- DOORS ---
+        const DOOR_W = 1.0;
+        const DOOR_H = 2.1;
+        const DOOR_D = 0.06;
+        const doorGeo = new THREE.BoxGeometry(DOOR_W, DOOR_H, DOOR_D);
+
+        function createDoor(hingeX, hingeZ, hingeY, openDirSign, doorName, axis = 'x') {
+            const group = new THREE.Group();
+            group.position.set(hingeX, hingeY, hingeZ);
+            // Doors on an X-running wall (front door) need no base rotation — the
+            // panel's local width axis already lies along world X. Doors on a
+            // Z-running wall (bedroom/kitchen, which sit on the X=1 partition)
+            // need a 90° base rotation so the CLOSED panel seals the Z-oriented
+            // gap instead of resting perpendicular to it.
+            const baseRotation = axis === 'z' ? Math.PI / 2 : 0;
+            group.rotation.y = baseRotation;
+            const mesh = new THREE.Mesh(doorGeo, doorMaterialClosed.clone());
+            // Offset door mesh so hinge edge is at group origin
+            mesh.position.set(openDirSign * DOOR_W / 2, 0, 0);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            group.add(mesh);
+            addToScene(group);
+
+            // Neon edge on door
+            const edgeGeo = new THREE.BoxGeometry(DOOR_W, 0.03, DOOR_D + 0.015);
+            const edgeMesh = new THREE.Mesh(edgeGeo, neonMaterial.clone());
+            edgeMesh.position.copy(mesh.position);
+            edgeMesh.position.y = DOOR_H / 2 - 0.02;
+            edgeMesh.material.emissiveIntensity = 1.5;
+            group.add(edgeMesh);
+
+            // Handle
+            const handleGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.25, 12);
+            const handleMat = new THREE.MeshStandardMaterial({
+                color: '#cccccc',
+                roughness: 0.2,
+                metalness: 0.9,
+            });
+            const handle = new THREE.Mesh(handleGeo, handleMat);
+            handle.position.copy(mesh.position);
+            handle.position.x += openDirSign * (DOOR_W / 2 - 0.1);
+            handle.position.y -= 0.15;
+            handle.rotation.z = Math.PI / 2;
+            group.add(handle);
+
+            const data = {
+                group,
+                mesh,
+                targetAngle: 0,
+                currentAngle: 0,
+                baseRotation,
+                hingeWorld: new THREE.Vector3(hingeX, hingeY, hingeZ),
+                openDirection: openDirSign,
+                name: doorName,
+                doorwayMin: null,
+                doorwayMax: null,
+                // Two materials created once per door and swapped on hover —
+                // the previous version called .clone() on every hover-in/out,
+                // leaking a new GPU material object each time.
+                matNormal: doorMaterialClosed.clone(),
+                matHighlight: (() => {
+                    const m = doorMaterialHighlight.clone();
+                    m.emissive = new THREE.Color('#004466');
+                    m.emissiveIntensity = 0.8;
+                    return m;
+                })(),
+            };
+            mesh.material = data.matNormal;
+            doorGroups.push(group);
+            doorData.push(data);
+            return data;
+        }
+
+        // Front door (hinge at left side from inside view, swings inward)
+        const frontDoor = createDoor(-0.45, -4, 1.05, 1, 'Front Door');
+        frontDoor.doorwayMin = new THREE.Vector3(-0.5, 0, -4.1);
+        frontDoor.doorwayMax = new THREE.Vector3(0.5, DOOR_H, -3.9);
+
+        // Bedroom door (hinge at Z = -2, on the X = 1 wall which runs along Z —
+        // 'z' axis so the panel seals correctly when closed). Opening widened
+        // to 1.2m clear (was 0.5m — physically narrower than the player's own
+        // collision width, which is why it was impossible to walk back out).
+        const bedroomDoor = createDoor(1, -2, 1.05, -1, 'Bedroom Door', 'z');
+        bedroomDoor.doorwayMin = new THREE.Vector3(0.8, 0, -2.05);
+        bedroomDoor.doorwayMax = new THREE.Vector3(1.2, DOOR_H, -0.75);
+
+        // Kitchen door — same fix: was actually a negative/overlapping gap in
+        // the wall geometry (no real opening at all). Now a proper 1.2m gap.
+        const kitchenDoor = createDoor(1, 2, 1.05, -1, 'Kitchen Door', 'z');
+        kitchenDoor.doorwayMin = new THREE.Vector3(0.8, 0, 1.95);
+        kitchenDoor.doorwayMax = new THREE.Vector3(1.2, DOOR_H, 3.25);
+
+        // ==================== FURNITURE ====================
+        // Per-room groups back the lightweight occlusion culling further down —
+        // furniture in rooms the player isn't in or adjacent to gets hidden each
+        // frame. This is NOT true BVH/frustum occlusion culling (three-mesh-bvh
+        // would be the real version of item #17) but it's self-contained, costs
+        // nothing to add, and cuts real draw calls on low-end devices.
+        const roomGroups = {
+            living: new THREE.Group(),
+            bedroom: new THREE.Group(),
+            kitchen: new THREE.Group(),
+            hallway: new THREE.Group(),
+            gameRoom: new THREE.Group(),
+        };
+        roomGroups.gameRoom.position.y = WALL_H; // upstairs floor — furniture below is authored floor-relative like every other room
+        Object.values(roomGroups).forEach(g => scene.add(g));
+
+        // 2026: GLTFLoader is imported and ready — no .glb models are bundled
+        // with this file yet. Point MODEL_URLS at real asset paths (ideally
+        // Draco+KTX2 compressed) to swap procedural furniture for real models;
+        // until then every piece below is primitives dressed up with rounded
+        // geometry, layered cushions, warm lamp glow and woven rug textures
+        // so it reads as furnished rather than "boxes in a room".
+        const dracoLoader = new DRACOLoader();
+        dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+        const gltfLoader = new GLTFLoader();
+        gltfLoader.setDRACOLoader(dracoLoader);
+        const MODEL_URLS = {}; // e.g. { sofa: '/models/sofa.glb' }
+        function loadFurnitureModel(key, x, y, z, roomGroup, scale = 1) {
+            if (!MODEL_URLS[key]) return null; // no asset configured — caller keeps its procedural fallback
+            gltfLoader.load(MODEL_URLS[key], (gltf) => {
+                const model = gltf.scene;
+                model.position.set(x, y, z);
+                model.scale.setScalar(scale);
+                model.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+                roomGroup.add(model);
+            });
+            return true;
+        }
+
+        // ---------- Furniture-building helpers ----------
+
+        // Lamp/pendant point lights, collected here and attached to the scene
+        // once, after tier is known — skipped entirely on 'low' tier where
+        // extra realtime lights cost more than the ambience is worth.
+        const furnitureLights = [];
+        function addLampGlow(color = '#ffd8a0', intensity = 0.85, distance = 3.0) {
+            if (deviceTier === 'low') return null;
+            const light = new THREE.PointLight(color, intensity, distance, 2);
+            light.castShadow = false; // sunLight/spot shadows already cover the room — per-lamp shadow maps aren't worth it
+            furnitureLights.push(light);
+            return light;
+        }
+
+        function createBox(x, y, z, w, h, d, color, roughness = 0.5, metalness = 0.3, roomGroup = null) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y, z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            if (roomGroup) { roomGroup.add(mesh); allObjects.push(mesh); } else { addToScene(mesh); }
+            return mesh;
+        }
+
+        // Rounded box — the single biggest lever for turning a placeholder
+        // cushion/mattress/pillow into something that reads as upholstered.
+        // Segments kept at 2 (cheapest option that still rounds visibly)
+        // since this gets instantiated a lot across four rooms.
+        function createRoundedBox(x, y, z, w, h, d, radius, color, roughness = 0.75, metalness = 0.04, roomGroup = null, rotY = 0) {
+            const r = Math.min(radius, w / 2, h / 2, d / 2, 0.15);
+            const geo = new RoundedBoxGeometry(w, h, d, 2, r);
+            const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y, z);
+            mesh.rotation.y = rotY;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            if (roomGroup) { roomGroup.add(mesh); allObjects.push(mesh); } else { addToScene(mesh); }
+            return mesh;
+        }
+
+        // Small tileable canvas texture for rugs/runners — a flat color rug
+        // reads as a placeholder; a bordered diamond field reads as woven.
+        function createRugTexture(base, accent) {
+            const c = document.createElement('canvas');
+            c.width = c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = base;
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 12;
+            ctx.strokeRect(14, 14, 228, 228);
+            ctx.lineWidth = 3;
+            ctx.strokeRect(34, 34, 188, 188);
+            ctx.fillStyle = accent;
+            for (let gx = 34; gx < 224; gx += 63) {
+                for (let gy = 34; gy < 224; gy += 63) {
+                    ctx.save();
+                    ctx.translate(gx + 31, gy + 31);
+                    ctx.rotate(Math.PI / 4);
+                    ctx.fillRect(-6, -6, 12, 12);
+                    ctx.restore();
+                }
+            }
+            ctx.globalAlpha = 0.08;
+            ctx.fillStyle = '#000000';
+            for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 256, 1);
+            ctx.globalAlpha = 1;
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+        const rugTextureCache = new Map();
+        function createRug(x, z, w, d, base, accent, roomGroup) {
+            const key = base + accent;
+            if (!rugTextureCache.has(key)) rugTextureCache.set(key, createRugTexture(base, accent));
+            const geo = new THREE.BoxGeometry(w, 0.02, d);
+            const mat = new THREE.MeshStandardMaterial({ map: rugTextureCache.get(key), roughness: 0.92, metalness: 0.03 });
+            const rug = new THREE.Mesh(geo, mat);
+            rug.position.set(x, 0.008, z);
+            rug.receiveShadow = true;
+            roomGroup.add(rug); allObjects.push(rug);
+            return rug;
+        }
+
+        // Potted plant — cylinder pot + a cluster of tapered "leaf" cones,
+        // angled per-blade so it doesn't read as a single lathe object.
+        function createPottedPlant(x, z, roomGroup, scale = 1) {
+            const group = new THREE.Group();
+            const potGeo = new THREE.CylinderGeometry(0.16 * scale, 0.13 * scale, 0.26 * scale, 14);
+            const potMat = new THREE.MeshStandardMaterial({ color: '#2c2a2e', roughness: 0.55, metalness: 0.2 });
+            const pot = new THREE.Mesh(potGeo, potMat);
+            pot.position.y = 0.13 * scale;
+            pot.castShadow = true; pot.receiveShadow = true;
+            group.add(pot);
+            const leafMat = new THREE.MeshStandardMaterial({ color: '#2f5d42', roughness: 0.75, metalness: 0.02 });
+            const leafCount = 7;
+            for (let i = 0; i < leafCount; i++) {
+                const h = (0.5 + ((i * 37) % 10) / 10 * 0.35) * scale;
+                const leafGeo = new THREE.ConeGeometry(0.05 * scale, h, 6);
+                const leaf = new THREE.Mesh(leafGeo, leafMat);
+                const ang = (i / leafCount) * Math.PI * 2;
+                leaf.position.set(Math.cos(ang) * 0.06 * scale, 0.26 * scale + h / 2 - 0.05, Math.sin(ang) * 0.06 * scale);
+                leaf.rotation.z = Math.cos(ang) * 0.35;
+                leaf.rotation.x = Math.sin(ang) * -0.35;
+                leaf.castShadow = true;
+                group.add(leaf);
+            }
+            group.position.set(x, 0, z);
+            roomGroup.add(group); allObjects.push(group);
+            return group;
+        }
+
+        // Hanging pendant lamp — cord + shade + glowing bulb, wired to a
+        // warm point light. Cord length derives from WALL_H so it always
+        // reaches the ceiling regardless of room height tweaks.
+        function createPendant(x, z, roomGroup, color = '#ffcf8f') {
+            const group = new THREE.Group();
+            const shadeY = 1.9;
+            const cordH = WALL_H - shadeY - 0.02;
+            const cordGeo = new THREE.CylinderGeometry(0.008, 0.008, cordH, 6);
+            const cordMat = new THREE.MeshStandardMaterial({ color: '#161616', roughness: 0.4, metalness: 0.6 });
+            const cord = new THREE.Mesh(cordGeo, cordMat);
+            cord.position.y = shadeY + cordH / 2;
+            group.add(cord);
+            const shadeGeo = new THREE.CylinderGeometry(0.15, 0.095, 0.15, 16, 1, true);
+            const shadeMat = new THREE.MeshStandardMaterial({ color: '#241f1a', roughness: 0.3, metalness: 0.6, side: THREE.DoubleSide });
+            const shade = new THREE.Mesh(shadeGeo, shadeMat);
+            shade.position.y = shadeY;
+            shade.castShadow = true;
+            group.add(shade);
+            const bulbGeo = new THREE.SphereGeometry(0.04, 12, 10);
+            const bulbMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.6, roughness: 0.3 });
+            const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+            bulb.position.y = shadeY - 0.06;
+            group.add(bulb);
+            const glow = addLampGlow(color, 0.6, 2.4);
+            if (glow) { glow.position.set(0, shadeY - 0.1, 0); group.add(glow); }
+            group.position.set(x, 0, z);
+            roomGroup.add(group); allObjects.push(group);
+            return group;
+        }
+
+        // Table/floor lamp — cylinder base + shade + warm glow.
+        function createLamp(x, y, z, roomGroup, scale = 1, color = '#ffd8a0') {
+            const group = new THREE.Group();
+            const baseGeo = new THREE.CylinderGeometry(0.09 * scale, 0.12 * scale, 0.06 * scale, 14);
+            const metalMat = new THREE.MeshStandardMaterial({ color: '#c9a15a', roughness: 0.3, metalness: 0.75 });
+            const base = new THREE.Mesh(baseGeo, metalMat);
+            base.castShadow = true;
+            group.add(base);
+            const poleGeo = new THREE.CylinderGeometry(0.014 * scale, 0.014 * scale, 0.9 * scale, 8);
+            const pole = new THREE.Mesh(poleGeo, metalMat);
+            pole.position.y = 0.48 * scale;
+            group.add(pole);
+            const shadeGeo = new THREE.CylinderGeometry(0.16 * scale, 0.12 * scale, 0.24 * scale, 16, 1, true);
+            const shadeMat = new THREE.MeshStandardMaterial({ color: '#e8d9b8', roughness: 0.5, metalness: 0.05, side: THREE.DoubleSide, emissive: '#4a3a1a', emissiveIntensity: 0.3 });
+            const shade = new THREE.Mesh(shadeGeo, shadeMat);
+            shade.position.y = 0.95 * scale;
+            shade.castShadow = true;
+            group.add(shade);
+            const glow = addLampGlow(color, 0.7, 2.2);
+            if (glow) { glow.position.set(0, 0.9 * scale, 0); group.add(glow); }
+            group.position.set(x, y, z);
+            roomGroup.add(group); allObjects.push(group);
+            return group;
+        }
+
+        // A pair of drawn-back curtain panels flanking a window — flat rounded
+        // slabs, not simulated cloth, but the taper + warm fabric tone reads
+        // as textile against the glass/trim rather than another hard box.
+        function createCurtains(x, y, z, width, height, axis, roomGroup, color = '#8a7358') {
+            const panelW = width * 0.22;
+            const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02 });
+            [-1, 1].forEach(side => {
+                const geo = new RoundedBoxGeometry(panelW, height, 0.05, 2, 0.02);
+                const panel = new THREE.Mesh(geo, mat);
+                const offset = side * (width / 2 + panelW / 2 - 0.03);
+                if (axis === 'x') panel.position.set(x + offset, y, z);
+                else panel.position.set(x, y, z + offset);
+                panel.castShadow = true;
+                panel.receiveShadow = true;
+                roomGroup.add(panel); allObjects.push(panel);
+            });
+        }
+
+        // Instanced "books" on a shelf — cheap repeated geometry, one draw call.
+        function createBookRow(x, y, z, count, axis, roomGroup) {
+            const geo = new THREE.BoxGeometry(0.04, 0.22, 0.16);
+            const mat = new THREE.MeshStandardMaterial({ color: '#8a7358', roughness: 0.7, metalness: 0.1, vertexColors: true });
+            const inst = new THREE.InstancedMesh(geo, mat, count);
+            inst.castShadow = true; inst.receiveShadow = true;
+            const palette = ['#8a3a3a', '#3a5a4a', '#3a4a6a', '#8a7038', '#5a3a5a', '#2a2a30'];
+            const colorArr = new Float32Array(count * 3);
+            const _d = new THREE.Object3D();
+            for (let i = 0; i < count; i++) {
+                const off = (i - (count - 1) / 2) * 0.055;
+                const h = 0.9 + ((i * 53) % 10) / 10 * 0.18;
+                if (axis === 'x') _d.position.set(x + off, y, z);
+                else _d.position.set(x, y, z + off);
+                _d.scale.set(1, h, 1);
+                _d.updateMatrix();
+                inst.setMatrixAt(i, _d.matrix);
+                const c = new THREE.Color(palette[i % palette.length]);
+                colorArr[i * 3] = c.r; colorArr[i * 3 + 1] = c.g; colorArr[i * 3 + 2] = c.b;
+            }
+            inst.instanceColor = new THREE.InstancedBufferAttribute(colorArr, 3);
+            roomGroup.add(inst); allObjects.push(inst);
+            return inst;
+        }
+
+        // ---------- LIVING ROOM (X: -5 to -1, Z: -4 to 4) ----------
+        const living = roomGroups.living;
+        const SOFA_X = -3.5, SOFA_Z = 2.4;
+        createRoundedBox(SOFA_X, 0.22, SOFA_Z, 2.3, 0.32, 0.95, 0.06, '#3a3345', 0.7, 0.05, living);           // base
+        createRoundedBox(SOFA_X, 0.68, SOFA_Z + 0.38, 2.3, 0.58, 0.2, 0.06, '#3a3345', 0.7, 0.05, living);     // backrest
+        createRoundedBox(SOFA_X - 1.12, 0.45, SOFA_Z + 0.03, 0.2, 0.5, 0.95, 0.06, '#342e3d', 0.7, 0.05, living); // armrest L
+        createRoundedBox(SOFA_X + 1.12, 0.45, SOFA_Z + 0.03, 0.2, 0.5, 0.95, 0.06, '#342e3d', 0.7, 0.05, living); // armrest R
+        [-0.68, 0, 0.68].forEach(off => {
+            createRoundedBox(SOFA_X + off, 0.45, SOFA_Z - 0.1, 0.62, 0.24, 0.72, 0.07, '#4a4258', 0.65, 0.04, living);
+        });
+        createRoundedBox(SOFA_X - 0.85, 0.6, SOFA_Z + 0.12, 0.28, 0.26, 0.12, 0.06, '#c9a15a', 0.6, 0.1, living, 0.35);  // gold throw pillow
+        createRoundedBox(SOFA_X + 0.85, 0.6, SOFA_Z + 0.12, 0.28, 0.26, 0.12, 0.06, '#6d4f9e', 0.6, 0.1, living, -0.35); // plum throw pillow
+
+        // Glass-top coffee table over a slim dark frame
+        createBox(-3.5, 0.2, 1.5, 1.1, 0.36, 0.6, '#242028', 0.4, 0.3, living);
+        const coffeeGlass = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.025, 0.72), glassMaterial.clone());
+        coffeeGlass.material.opacity = 0.55;
+        coffeeGlass.position.set(-3.5, 0.41, 1.5);
+        coffeeGlass.renderOrder = 2;
+        living.add(coffeeGlass); allObjects.push(coffeeGlass);
+        // A small decor bowl on the table
+        const bowlGeo = new THREE.SphereGeometry(0.09, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+        const bowl = new THREE.Mesh(bowlGeo, new THREE.MeshStandardMaterial({ color: '#c9a15a', roughness: 0.3, metalness: 0.8 }));
+        bowl.rotation.x = Math.PI;
+        bowl.position.set(-3.7, 0.43, 1.6);
+        living.add(bowl); allObjects.push(bowl);
+
+        // TV unit + wall-mounted screen facing the sofa
+        createBox(-1.3, 1.2, -3.3, 0.08, 1.0, 1.6, '#111118', 0.2, 0.8, living);
+        const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.75, 1.35), new THREE.MeshStandardMaterial({
+            color: '#050508', roughness: 0.15, metalness: 0.4, emissive: '#0a1a2a', emissiveIntensity: 0.6,
+        }));
+        tvScreen.position.set(-1.36, 1.55, -3.3);
+        living.add(tvScreen); allObjects.push(tvScreen);
+        interactiveProps.push({
+            mesh: tvScreen,
+            name: 'Television',
+            hint: 'Tap to watch YouTube',
+            baseIntensity: tvScreen.material.emissiveIntensity,
+            hoverIntensity: 1.6,
+            onInteract: () => window.open('https://www.youtube.com', '_blank', 'noopener,noreferrer'),
+        });
+        createBox(-1.25, 0.75, -3.3, 0.18, 0.06, 1.3, '#1a1a22', 0.4, 0.4, living); // media console shelf
+
+        // Rug — woven pattern, not flat color
+        createRug(-3.5, 1.0, 2.8, 2.2, '#241f30', '#c9a15a', living);
+
+        // Side table + table lamp with warm glow
+        createBox(-1.5, 0.3, 3.2, 0.5, 0.6, 0.5, '#4a4050', 0.4, 0.4, living);
+        createLamp(-1.5, 0.6, 3.2, living, 0.85);
+
+        // Bookshelf against the west wall, between the two windows
+        createBox(-4.72, 0.9, 0, 0.28, 1.8, 1.15, '#2a2430', 0.55, 0.15, living);
+        createBookRow(-4.62, 1.35, -0.35, 9, 'z', living);
+        createBookRow(-4.62, 0.75, 0.35, 9, 'z', living);
+
+        // Potted plant by the front-door corner
+        createPottedPlant(-4.6, -3.6, living, 1.15);
+
+        // Curtains flanking the south-facing living room window
+        createCurtains(-2.5, 1.3, 3.85, 1.6, 2.5, 'x', living, '#7a6248');
+
+        // ---------- BEDROOM (X: 1 to 5, Z: -4 to 0) ----------
+        const bedroom = roomGroups.bedroom;
+        const BED_X = 3.5, BED_Z = -3.15;
+        createRoundedBox(BED_X, 0.16, BED_Z, 2.05, 0.28, 1.75, 0.05, '#40301f', 0.55, 0.1, bedroom);      // platform frame
+        createRoundedBox(BED_X, 0.42, BED_Z, 1.9, 0.24, 1.62, 0.07, '#efe6d8', 0.65, 0.03, bedroom);      // mattress
+        createRoundedBox(BED_X, 0.95, BED_Z - 0.82, 2.05, 1.05, 0.12, 0.08, '#3d3245', 0.6, 0.08, bedroom); // headboard
+        createRoundedBox(BED_X, 0.58, BED_Z + 0.15, 1.85, 0.16, 1.1, 0.08, '#33422f', 0.6, 0.04, bedroom);  // jewel-green duvet
+        createRoundedBox(BED_X - 0.5, 0.66, BED_Z - 0.55, 0.46, 0.16, 0.32, 0.07, '#f5f0ea', 0.75, 0.02, bedroom); // pillow L
+        createRoundedBox(BED_X + 0.5, 0.66, BED_Z - 0.55, 0.46, 0.16, 0.32, 0.07, '#f5f0ea', 0.75, 0.02, bedroom); // pillow R
+        createRoundedBox(BED_X, 0.7, BED_Z - 0.4, 0.3, 0.12, 0.28, 0.06, '#c9a15a', 0.6, 0.08, bedroom, 0.4);      // gold accent pillow
+
+        createBox(2.4, 0.3, -3.6, 0.5, 0.6, 0.5, '#4a4050', 0.4, 0.4, bedroom); // nightstand
+        createLamp(2.4, 0.6, -3.6, bedroom, 0.8);
+        createRoundedBox(BED_X, 0.28, BED_Z + 1.15, 1.15, 0.34, 0.4, 0.06, '#5a4a38', 0.6, 0.1, bedroom); // bench at foot of bed
+
+        // Wardrobe with brass handles
+        createBox(4.5, 1.2, -0.5, 1.2, 2.4, 0.8, '#3a3540', 0.35, 0.45, bedroom);
+        const wardrobeHandleMat = new THREE.MeshStandardMaterial({ color: '#c9a15a', roughness: 0.3, metalness: 0.75 });
+        [-0.25, 0.25].forEach(off => {
+            const h = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), wardrobeHandleMat);
+            h.rotation.z = Math.PI / 2;
+            h.position.set(4.5 - 0.61, 1.2, -0.5 + off);
+            bedroom.add(h); allObjects.push(h);
+        });
+
+        createRug(BED_X, BED_Z + 0.95, 1.7, 1.05, '#241f30', '#c9a15a', bedroom);
+        createCurtains(4.85, 1.3, -1.5, 1.6, 2.5, 'z', bedroom, '#5c4a6e');
+
+        // ---------- KITCHEN (X: 1 to 5, Z: 0 to 4) ----------
+        const kitchen = roomGroups.kitchen;
+        createBox(4.2, 0.5, 3.2, 1.8, 1.0, 0.7, '#2a2a35', 0.25, 0.55, kitchen); // counter
+        createBox(4.2, 1.1, 3.65, 1.8, 0.55, 0.32, '#232830', 0.3, 0.4, kitchen); // upper cabinet
+        createBox(2.8, 0.5, 1.5, 1.0, 1.0, 1.4, '#2a2a35', 0.25, 0.6, kitchen); // island
+        // Brass cabinet/island handles
+        const cabinetHandleMat = new THREE.MeshStandardMaterial({ color: '#c9a15a', roughness: 0.25, metalness: 0.8 });
+        [3.65, 4.75].forEach(hx => {
+            const h = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.16, 8), cabinetHandleMat);
+            h.rotation.z = Math.PI / 2;
+            h.position.set(hx, 0.55, 3.55);
+            kitchen.add(h); allObjects.push(h);
+        });
+        const islandHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.3, 8), cabinetHandleMat);
+        islandHandle.position.set(3.4, 0.5, 1.5);
+        kitchen.add(islandHandle); allObjects.push(islandHandle);
+
+        // Stools: THREE.InstancedMesh — two draw calls collapsed into one. Real
+        // GPU-instancing payoff shows up once you have a dozen+ repeated pieces
+        // (chairs, plants, light fixtures); wired here as the pattern to extend.
+        const stoolGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.55, 12);
+        const stoolMat = new THREE.MeshStandardMaterial({ color: '#6b4a35', roughness: 0.4, metalness: 0.3 }); // warm leather tone
+        const stoolPositions = [[2.8, 0.28, 0.8], [2.8, 0.28, 2.2]];
+        const stoolInstances = new THREE.InstancedMesh(stoolGeo, stoolMat, stoolPositions.length);
+        stoolInstances.castShadow = true;
+        stoolInstances.receiveShadow = true;
+        const _dummy = new THREE.Object3D();
+        stoolPositions.forEach(([sx, sy, sz], i) => {
+            _dummy.position.set(sx, sy, sz);
+            _dummy.updateMatrix();
+            stoolInstances.setMatrixAt(i, _dummy.matrix);
+        });
+        kitchen.add(stoolInstances); allObjects.push(stoolInstances);
+
+        createBox(4.6, 1.0, 0.4, 0.8, 2.0, 0.8, '#3a3a45', 0.2, 0.7, kitchen); // fridge
+        const fridgeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.2, 8), cabinetHandleMat);
+        fridgeHandle.position.set(4.6 - 0.42, 1.0, 0.4);
+        kitchen.add(fridgeHandle); allObjects.push(fridgeHandle);
+
+        // Range hood above the counter
+        createBox(4.2, 2.15, 3.55, 0.7, 0.35, 0.32, '#1c1c24', 0.3, 0.6, kitchen);
+        createBox(4.2, 2.42, 3.55, 0.45, 0.2, 0.28, '#1c1c24', 0.3, 0.6, kitchen);
+
+        // Pendant lights over the island
+        createPendant(2.6, 1.5, kitchen, '#ffcf8f');
+        createPendant(3.0, 1.5, kitchen, '#ffcf8f');
+
+        // Fruit bowl on the island
+        const fruitBowl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), new THREE.MeshStandardMaterial({ color: '#e8e4dd', roughness: 0.4, metalness: 0.1 }));
+        fruitBowl.rotation.x = Math.PI;
+        fruitBowl.position.set(2.8, 1.06, 1.5);
+        kitchen.add(fruitBowl); allObjects.push(fruitBowl);
+        const fruitColors = ['#c9482f', '#d9a53a', '#7a9c4a'];
+        fruitColors.forEach((fc, i) => {
+            const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshStandardMaterial({ color: fc, roughness: 0.4 }));
+            const ang = (i / fruitColors.length) * Math.PI * 2;
+            fruit.position.set(2.8 + Math.cos(ang) * 0.06, 1.13, 1.5 + Math.sin(ang) * 0.06);
+            kitchen.add(fruit); allObjects.push(fruit);
+        });
+
+        createCurtains(4.85, 1.3, 2.5, 1.6, 2.5, 'z', kitchen, '#7a6248');
+
+        // ---------- HALLWAY (X: -1 to 1, Z: -4 to 4) ----------
+        const hallway = roomGroups.hallway;
+        createRug(0, 0, 0.7, 5.5, '#241f30', '#c9a15a', hallway);
+        createBox(-0.7, 0.35, 2.8, 0.35, 0.7, 0.9, '#3a3540', 0.35, 0.5, hallway); // console table
+
+        // Framed mirror above the console
+        const mirrorMat = glassMaterial.clone();
+        mirrorMat.color.set('#dfeaf0');
+        mirrorMat.opacity = 0.6;
+        mirrorMat.roughness = 0.02;
+        mirrorMat.metalness = 0.3;
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.7, 0.55), mirrorMat);
+        mirror.position.set(-0.93, 1.65, 2.8);
+        mirror.renderOrder = 2;
+        hallway.add(mirror); allObjects.push(mirror);
+        const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.8, 0.65), trimMaterial);
+        mirrorFrame.position.copy(mirror.position);
+        hallway.add(mirrorFrame); allObjects.push(mirrorFrame);
+
+        // Original neon wall art, kept as-is
+        const artGeo = new THREE.BoxGeometry(0.04, 0.7, 1.0);
+        const artMat = new THREE.MeshStandardMaterial({
+            color: '#1a1030',
+            roughness: 0.1,
+            metalness: 0.2,
+            emissive: '#331166',
+            emissiveIntensity: 1.8,
+        });
+        const art = new THREE.Mesh(artGeo, artMat);
+        art.position.set(-0.93, 1.6, -1.5);
+        hallway.add(art); allObjects.push(art);
+
+        // Small vase with a stem on the console
+        const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.18, 10), new THREE.MeshStandardMaterial({ color: '#2a2a35', roughness: 0.3, metalness: 0.4 }));
+        vase.position.set(-0.6, 0.79, 2.6);
+        hallway.add(vase); allObjects.push(vase);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 6), new THREE.MeshStandardMaterial({ color: '#3a5a3a', roughness: 0.6 }));
+        stem.position.set(-0.6, 1.02, 2.6);
+        hallway.add(stem); allObjects.push(stem);
+        const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshStandardMaterial({ color: '#c9a15a', roughness: 0.4 }));
+        bloom.position.set(-0.6, 1.17, 2.6);
+        hallway.add(bloom); allObjects.push(bloom);
+
+        // ---------- GAME ROOM (upstairs — open plan, same footprint as below) ----------
+        // Authored floor-relative (Y=0 at this floor) since roomGroups.gameRoom
+        // itself is offset to WALL_H — see its creation above.
+        const gameRoom = roomGroups.gameRoom;
+
+        // Pool table — deep emerald felt, walnut rail, brass corner trim
+        const poolX = -2.2, poolZ = -1.2;
+        const poolFelt = createRoundedBox(poolX, 0.34, poolZ, 1.35, 0.08, 2.3, 0.04, '#0f3d2a', 0.55, 0.05, gameRoom); // felt
+        poolFelt.material.emissive = new THREE.Color('#0f3d2a');
+        poolFelt.material.emissiveIntensity = 0.15;
+        interactiveProps.push({
+            mesh: poolFelt,
+            name: 'Pool Table',
+            hint: 'Tap to learn how to play pool',
+            baseIntensity: 0.15,
+            hoverIntensity: 0.9,
+            onInteract: () => openPoolModal(),
+        });
+        createRoundedBox(poolX, 0.24, poolZ, 1.5, 0.16, 2.45, 0.05, '#3a2618', 0.5, 0.1, gameRoom); // rail/frame
+        [[-0.6, -1.05], [0.6, -1.05], [-0.6, 1.05], [0.6, 1.05], [-0.6, 0], [0.6, 0]].forEach(([dx, dz]) => {
+            const pocket = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.6 }));
+            pocket.position.set(poolX + dx, 0.38, poolZ + dz);
+            gameRoom.add(pocket); allObjects.push(pocket);
+        });
+        [[-0.62, -1.1], [0.62, -1.1], [-0.62, 1.1], [0.62, 1.1]].forEach(([dx, dz]) => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.16, 10), new THREE.MeshStandardMaterial({ color: '#3a2618', roughness: 0.5, metalness: 0.1 }));
+            leg.position.set(poolX + dx, 0.08, poolZ + dz);
+            gameRoom.add(leg); allObjects.push(leg);
+        });
+        createPendant(poolX, poolZ, gameRoom, '#ffcf8f');
+        createRug(poolX, poolZ, 2.4, 3.3, '#1a1420', '#c9a15a', gameRoom);
+
+        // Arcade cabinet against the east wall — glowing screen + marquee
+        const arcadeX = 4.55, arcadeZ = -3.1;
+        createBox(arcadeX, 0.9, arcadeZ, 0.6, 1.8, 0.65, '#1c1420', 0.4, 0.4, gameRoom);
+        const arcadeScreen = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.55, 0.45), new THREE.MeshStandardMaterial({ color: '#050508', roughness: 0.2, emissive: '#5fd9c9', emissiveIntensity: 0.9 }));
+        arcadeScreen.position.set(arcadeX - 0.31, 1.25, arcadeZ);
+        gameRoom.add(arcadeScreen); allObjects.push(arcadeScreen);
+        const marquee = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.68), new THREE.MeshStandardMaterial({ color: '#1a1030', emissive: '#8f6fd9', emissiveIntensity: 1.4, roughness: 0.3 }));
+        marquee.position.set(arcadeX - 0.32, 1.75, arcadeZ);
+        gameRoom.add(marquee); allObjects.push(marquee);
+        const joystick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), new THREE.MeshStandardMaterial({ color: '#c9a15a', roughness: 0.3, metalness: 0.7 }));
+        joystick.position.set(arcadeX - 0.3, 0.85, arcadeZ - 0.15);
+        gameRoom.add(joystick); allObjects.push(joystick);
+
+        // Lounge sofa + low table, southwest corner
+        const gSofaX = -3.6, gSofaZ = 3.0;
+        createRoundedBox(gSofaX, 0.22, gSofaZ, 2.0, 0.32, 0.9, 0.06, '#241c2c', 0.65, 0.06, gameRoom);
+        createRoundedBox(gSofaX, 0.62, gSofaZ + 0.35, 2.0, 0.5, 0.2, 0.06, '#241c2c', 0.65, 0.06, gameRoom);
+        [-0.6, 0, 0.6].forEach(off => createRoundedBox(gSofaX + off, 0.42, gSofaZ - 0.08, 0.55, 0.22, 0.7, 0.06, '#332840', 0.6, 0.04, gameRoom));
+        createRoundedBox(gSofaX - 0.75, 0.56, gSofaZ + 0.1, 0.26, 0.24, 0.1, 0.05, '#5fd9c9', 0.6, 0.1, gameRoom, 0.3);
+        createBox(gSofaX, 0.2, gSofaZ - 0.9, 0.9, 0.32, 0.5, '#1c1620', 0.4, 0.3, gameRoom);
+        createLamp(gSofaX - 1.1, 0.6, gSofaZ, gameRoom, 0.8, '#8f6fd9');
+
+        // Mini bar along the north wall — backlit shelf, stools, bottles
+        createBox(0, 0.55, -3.6, 2.0, 1.1, 0.4, '#1c1420', 0.35, 0.4, gameRoom);
+        const barTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.04, 0.5), new THREE.MeshStandardMaterial({ color: '#0f3d2a', roughness: 0.3, metalness: 0.2 }));
+        barTop.position.set(0, 1.12, -3.6);
+        gameRoom.add(barTop); allObjects.push(barTop);
+        const backlitStrip = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.03, 0.05), new THREE.MeshStandardMaterial({ color: '#1a1030', emissive: '#8f6fd9', emissiveIntensity: 1.2 }));
+        backlitStrip.position.set(0, 1.15, -3.82);
+        gameRoom.add(backlitStrip); allObjects.push(backlitStrip);
+        const bottleColors = ['#c9482f', '#d9a53a', '#5fd9c9', '#8f6fd9', '#7a9c4a'];
+        bottleColors.forEach((bc, i) => {
+            const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.22, 10), new THREE.MeshStandardMaterial({ color: bc, roughness: 0.2, metalness: 0.3, transparent: true, opacity: 0.85 }));
+            bottle.position.set(-0.7 + i * 0.35, 1.25, -3.8);
+            gameRoom.add(bottle); allObjects.push(bottle);
+        });
+        const barStoolGeo = new THREE.CylinderGeometry(0.16, 0.19, 0.5, 12);
+        const barStoolMat = new THREE.MeshStandardMaterial({ color: '#6b4a35', roughness: 0.4, metalness: 0.3 });
+        const barStoolInstances = new THREE.InstancedMesh(barStoolGeo, barStoolMat, 2);
+        barStoolInstances.castShadow = true; barStoolInstances.receiveShadow = true;
+        [[-0.5, 0.28, -3.1], [0.5, 0.28, -3.1]].forEach(([sx, sy, sz], i) => {
+            const d = new THREE.Object3D();
+            d.position.set(sx, sy, sz);
+            d.updateMatrix();
+            barStoolInstances.setMatrixAt(i, d.matrix);
+        });
+        gameRoom.add(barStoolInstances); allObjects.push(barStoolInstances);
+
+        // Dartboard on the east wall
+        function createDartboardTexture() {
+            const c = document.createElement('canvas');
+            c.width = c.height = 128;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#1c1420'; ctx.fillRect(0, 0, 128, 128);
+            const rings = [[60, '#e8e4dd'], [50, '#1c1420'], [40, '#c9482f'], [30, '#1c1420'], [18, '#e8e4dd'], [8, '#c9482f']];
+            rings.forEach(([r, col]) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(64, 64, r, 0, Math.PI * 2); ctx.fill(); });
+            return new THREE.CanvasTexture(c);
+        }
+        const dartboard = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 24), new THREE.MeshStandardMaterial({ map: createDartboardTexture(), roughness: 0.7 }));
+        dartboard.rotation.x = Math.PI / 2;
+        dartboard.rotation.z = Math.PI / 2;
+        dartboard.position.set(4.75, 1.5, 1.8);
+        gameRoom.add(dartboard); allObjects.push(dartboard);
+
+        createPottedPlant(-4.6, -0.6, gameRoom, 1.2);
+        createPottedPlant(4.6, 3.4, gameRoom, 1.0);
+
+        // Note: lamp/pendant PointLights are parented directly to their lamp
+        // group (see createLamp/createPendant above), which is already added
+        // to its roomGroup — no separate scene.add pass needed here.
+
+        // Adjacency graph for the culling pass — a room's furniture stays
+        // visible if the player is in it OR in a directly connected room, so
+        // furniture doesn't pop in/out mid-doorway-crossing.
+        const ROOM_ADJACENCY = {
+            'LIVING ROOM': ['LIVING ROOM', 'HALLWAY'],
+            'BEDROOM': ['BEDROOM', 'HALLWAY'],
+            'KITCHEN': ['KITCHEN', 'HALLWAY'],
+            'HALLWAY': ['HALLWAY', 'LIVING ROOM', 'BEDROOM', 'KITCHEN', 'STAIRCASE'],
+            'ENTRANCE': ['ENTRANCE', 'HALLWAY', 'LIVING ROOM'],
+            'PORCH': ['PORCH', 'ENTRANCE', 'HALLWAY'],
+            'STAIRCASE': ['STAIRCASE', 'HALLWAY', 'GAME ROOM'],
+            'GAME ROOM': ['GAME ROOM', 'STAIRCASE'],
+        };
+        const ROOM_TO_GROUP = { 'LIVING ROOM': 'living', 'BEDROOM': 'bedroom', 'KITCHEN': 'kitchen', 'HALLWAY': 'hallway', 'GAME ROOM': 'gameRoom' };
+
+        // ==================== PARTICLES ====================
+        const particlesGroup = new THREE.Group();
+        const particleCount = tierCfg.particleCount;
+        const particleGeom = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+        const particleSizes = new Float32Array(particleCount);
+        const particleDataArr = [];
+
+        for (let i = 0; i < particleCount; i++) {
+            // Distribute particles across rooms
+            let px, pz;
+            const room = Math.floor(Math.random() * 4);
+            if (room === 0) {
+                px = -4.5 + Math.random() * 3.5;
+                pz = -3.5 + Math.random() * 7;
+            } // living
+            else if (room === 1) {
+                px = 1.5 + Math.random() * 3.5;
+                pz = -3.5 + Math.random() * 3.5;
+            } // bedroom
+            else if (room === 2) {
+                px = 1.5 + Math.random() * 3.5;
+                pz = 0.5 + Math.random() * 3.5;
+            } // kitchen
+            else {
+                px = -0.5 + Math.random() * 1;
+                pz = -3.5 + Math.random() * 7;
+            } // hallway
+
+            const py = 0.3 + Math.random() * 2.3;
+            particlePositions[i * 3] = px;
+            particlePositions[i * 3 + 1] = py;
+            particlePositions[i * 3 + 2] = pz;
+            particleSizes[i] = 0.015 + Math.random() * 0.04;
+            particleDataArr.push({
+                baseX: px,
+                baseY: py,
+                baseZ: pz,
+                speedX: (Math.random() - 0.5) * 0.3,
+                speedY: (Math.random() - 0.5) * 0.2,
+                speedZ: (Math.random() - 0.5) * 0.3,
+                amplitude: 0.3 + Math.random() * 0.8,
+                phase: Math.random() * Math.PI * 2,
+            });
+        }
+
+        particleGeom.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+        particleGeom.setAttribute('size', new THREE.BufferAttribute(particleSizes, 1));
+
+        // Create glowing dot texture
+        const dotCanvas = document.createElement('canvas');
+        dotCanvas.width = 32;
+        dotCanvas.height = 32;
+        const ctx = dotCanvas.getContext('2d');
+        const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        gradient.addColorStop(0, 'rgba(0,240,255,1)');
+        gradient.addColorStop(0.25, 'rgba(0,200,240,0.8)');
+        gradient.addColorStop(0.6, 'rgba(100,80,255,0.2)');
+        gradient.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 32, 32);
+        const dotTexture = new THREE.CanvasTexture(dotCanvas);
+        dotTexture.needsUpdate = true;
+
+        const particleMat = new THREE.PointsMaterial({
+            map: dotTexture,
+            color: '#88ccff',
+            size: 0.12,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            transparent: true,
+            opacity: 0.7,
+        });
+        const particles = new THREE.Points(particleGeom, particleMat);
+        particlesGroup.add(particles);
+        addToScene(particlesGroup);
+
+        // ==================== ROOM LIGHTS ====================
+        function createPointLight(x, y, z, color, intensity, distance = 6) {
+            const light = new THREE.PointLight(color, intensity, distance, 1.5);
+            light.position.set(x, y, z);
+            light.castShadow = false;
+            addToScene(light);
+            // Small visible bulb
+            const bulbGeo = new THREE.SphereGeometry(0.06, 8, 8);
+            const bulbMat = new THREE.MeshBasicMaterial({ color });
+            const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+            bulb.position.copy(light.position);
+            addToScene(bulb);
+            return light;
+        }
+
+        createPointLight(-3.5, 2.5, 0, '#ffdcc0', 18, 8); // Living room warm
+        createPointLight(-3.5, 2.5, -2, '#ffdcc0', 12, 6);
+        createPointLight(3.5, 2.5, -2, '#ddeeff', 14, 6); // Bedroom cool
+        createPointLight(3.5, 2.5, 2.5, '#fff2e0', 10, 5.5); // Kitchen — warm, no longer blinding
+        createPointLight(0, 2.5, 0, '#e8e0ff', 10, 5); // Hallway
+        createPointLight(0, 2.2, -4.3, '#ffb840', 8, 4); // Porch light
+        createPointLight(-1.5, WALL_H + 2.0, -2, '#8f6fd9', 11, 6); // Game room — moody violet
+        createPointLight(2, WALL_H + 2.0, 1.5, '#5fd9c9', 9, 5.5); // Game room — teal accent
+
+        // ==================== PLAYER STATE ====================
+        const player = {
+            position: new THREE.Vector3(0, 1.6, -4.6),
+            yaw: 0, // radians, 0 = looking +Z
+            pitch: 0,
+            velocity: new THREE.Vector3(),
+            isLocked: false,
+            moveForward: 0,
+            moveRight: 0,
+        };
+        let playerFloor = 'ground'; // 'ground' | 'upper' — driven by the staircase, see animate()
+
+        // ==================== ENTRY SEQUENCE ====================
+        // Game starts on the porch behind a title card. Clicking Enter opens
+        // the front door and walks the player into the hallway before handing
+        // control over — see beginEntrySequence() and its use in animate().
+        let gameStarted = false;
+        let entryActive = false;
+        let entryTimer = 0;
+        const ENTRY_DURATION = 2.2;
+        const entryStartPos = new THREE.Vector3(0, 1.6, -4.6);
+        const entryEndPos = new THREE.Vector3(0, 1.6, -1.0);
+        let poolModalOpen = false; // pauses movement + releases pointer lock while the tutorial card is up
+
+        // ==================== COLLISION ====================
+        // Simplified wall collision: check against wall center lines
+        const EXTERIOR_COLLIDERS = [
+            { cx: -3.25, cz: -4, halfW: 2.25, halfD: WALL_T / 2 }, // north left
+            { cx: 3.25, cz: -4, halfW: 2.25, halfD: WALL_T / 2 }, // north right
+            { cx: 0, cz: 4, halfW: 5.5, halfD: WALL_T / 2 }, // south
+            { cx: -5, cz: 0, halfW: WALL_T / 2, halfD: 4.5 }, // west
+            { cx: 5, cz: 0, halfW: WALL_T / 2, halfD: 4.5 }, // east
+        ];
+        const groundWallColliders = [
+            ...EXTERIOR_COLLIDERS,
+            { cx: -1, cz: -2.8, halfW: WALL_T / 2, halfD: 1.7 }, // liv/hall upper
+            { cx: -1, cz: 2.8, halfW: WALL_T / 2, halfD: 1.7 }, // liv/hall lower
+            { cx: 1, cz: -3.25, halfW: WALL_T / 2, halfD: 1.25 }, // bed/hall upper
+            { cx: 1, cz: -0.3, halfW: WALL_T / 2, halfD: 0.5 }, // bed/hall lower — gap Z -2.0 to -0.8
+            { cx: 1, cz: 1.0, halfW: WALL_T / 2, halfD: 1.0 }, // kit/hall upper — gap Z 2.0 to 3.2
+            { cx: 1, cz: 3.6, halfW: WALL_T / 2, halfD: 0.4 }, // kit/hall lower
+            { cx: 3, cz: 0, halfW: 2, halfD: WALL_T / 2 }, // bed/kit divider
+        ];
+        // Upstairs game room is open-plan (no interior partitions), so it only
+        // needs the shared exterior footprint — reusing it means the upper
+        // floor can never be walked outside the building's own outline.
+        const upperWallColliders = [...EXTERIOR_COLLIDERS];
+
+        function checkWallCollision(x, z, radius = 0.35, colliders = groundWallColliders) {
+            for (const w of colliders) {
+                const dx = Math.abs(x - w.cx);
+                const dz = Math.abs(z - w.cz);
+                const overlapX = dx - (w.halfW + radius);
+                const overlapZ = dz - (w.halfD + radius);
+                if (overlapX < 0 && overlapZ < 0) {
+                    // Resolve by pushing out along minimum overlap axis
+                    if (overlapX > overlapZ) {
+                        // Push along X
+                        return { hit: true, pushX: (x > w.cx ? 1 : -1) * (-overlapX), pushZ: 0 };
+                    } else {
+                        return { hit: true, pushX: 0, pushZ: (z > w.cz ? 1 : -1) * (-overlapZ) };
+                    }
+                }
+            }
+            return { hit: false, pushX: 0, pushZ: 0 };
+        }
+
+        function isDoorBlocking(doorDataEntry, px, pz, radius = 0.35) {
+            if (doorDataEntry.currentAngle < 0.15) {
+                // Door is nearly closed - check if player is at the doorway
+                const dwMin = doorDataEntry.doorwayMin;
+                const dwMax = doorDataEntry.doorwayMax;
+                if (!dwMin || !dwMax) return false;
+                const closestX = Math.max(dwMin.x, Math.min(px, dwMax.x));
+                const closestZ = Math.max(dwMin.z, Math.min(pz, dwMax.z));
+                const dist = Math.sqrt((px - closestX) ** 2 + (pz - closestZ) ** 2);
+                return dist < radius + 0.15;
+            }
+            return false;
+        }
+
+        function resolvePosition(px, pz, radius = 0.35, floor = 'ground') {
+            let resolvedX = px;
+            let resolvedZ = pz;
+            const colliders = floor === 'upper' ? upperWallColliders : groundWallColliders;
+            // Wall collisions
+            const wallResult = checkWallCollision(resolvedX, resolvedZ, radius, colliders);
+            if (wallResult.hit) {
+                resolvedX += wallResult.pushX;
+                resolvedZ += wallResult.pushZ;
+            }
+            if (floor === 'upper') {
+                // Upstairs is a single open room within the exterior footprint —
+                // no interior doors, no porch, nothing else to resolve against.
+                resolvedX = Math.max(-4.85, Math.min(4.85, resolvedX));
+                resolvedZ = Math.max(-3.85, Math.min(3.85, resolvedZ));
+                return { x: resolvedX, z: resolvedZ };
+            }
+            // Door collisions
+            for (const dd of doorData) {
+                if (isDoorBlocking(dd, resolvedX, resolvedZ, radius)) {
+                    // Push player away from doorway center
+                    const doorCx = (dd.doorwayMin.x + dd.doorwayMax.x) / 2;
+                    const doorCz = (dd.doorwayMin.z + dd.doorwayMax.z) / 2;
+                    const dx = resolvedX - doorCx;
+                    const dz = resolvedZ - doorCz;
+                    const dist = Math.sqrt(dx * dx + dz * dz) || 0.001;
+                    const pushDist = radius + 0.2;
+                    resolvedX = doorCx + (dx / dist) * pushDist;
+                    resolvedZ = doorCz + (dz / dist) * pushDist;
+                }
+            }
+            // Clamp within house + porch
+            resolvedX = Math.max(-5.4, Math.min(5.4, resolvedX));
+            resolvedZ = Math.max(-5.6, Math.min(4.4, resolvedZ));
+            // Prevent going through closed front door onto porch if door closed
+            if (frontDoor.currentAngle < 0.2 && resolvedZ < -3.85 && Math.abs(resolvedX) < 0.55) {
+                resolvedZ = -3.85;
+            }
+            return { x: resolvedX, z: resolvedZ };
+        }
+
+        // ==================== CAMERA ====================
+        // Reused scratch objects — the old version allocated a new Vector3
+        // every single frame inside updateCamera(), which is unnecessary GC
+        // pressure at 60fps on mobile.
+        const _lookDir = new THREE.Vector3();
+        const _lookTarget = new THREE.Vector3();
+        const _lookMatrix = new THREE.Matrix4();
+        const _targetQuat = new THREE.Quaternion();
+
+        function updateCamera(smoothing = true) {
+            const pitchClamped = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, player.pitch));
+            _lookDir.set(
+                Math.sin(player.yaw) * Math.cos(pitchClamped),
+                Math.sin(pitchClamped),
+                Math.cos(player.yaw) * Math.cos(pitchClamped),
+            ).normalize();
+
+            // Position + orientation lerp/slerp instead of a hard snap — smooths
+            // out the per-frame discreteness of collision resolution so walking
+            // and turning read as fluid rather than "digital." Disabled (instant
+            // snap) on the two init calls so the camera doesn't drift in from
+            // origin on load.
+            if (smoothing) {
+                camera.position.lerp(player.position, 0.45);
+            } else {
+                camera.position.copy(player.position);
+            }
+            _lookTarget.copy(camera.position).add(_lookDir);
+            _lookMatrix.lookAt(camera.position, _lookTarget, camera.up);
+            _targetQuat.setFromRotationMatrix(_lookMatrix);
+            if (smoothing) {
+                camera.quaternion.slerp(_targetQuat, 0.55);
+            } else {
+                camera.quaternion.copy(_targetQuat);
+            }
+        }
+
+        // Rotates the HUD compass needle opposite to player yaw, so it reads
+        // like a real compass (turn right, the needle swings left relative to
+        // "north" = the +Z axis the house was built along, i.e. straight
+        // through the entrance). Cheap DOM write, only worth throttling if a
+        // profiler actually flags it — one style write per frame is fine.
+        function updateCompass() {
+            if (!hudCompassNeedle) return;
+            const degrees = -(player.yaw * 180 / Math.PI);
+            hudCompassNeedle.style.transform = `rotate(${degrees}deg)`;
+        }
+
+        // ==================== RAYCASTING ====================
+        const raycaster = new THREE.Raycaster();
+        raycaster.far = 3.5;
+        let hoveredDoor = null;
+        let hoveredProp = null;
+
+        function updateRaycasting() {
+            const lookDir = new THREE.Vector3();
+            camera.getWorldDirection(lookDir);
+            raycaster.set(camera.position, lookDir);
+
+            const allDoorMeshes = doorData.map(d => d.mesh);
+            const propMeshes = interactiveProps.map(p => p.mesh);
+            const intersects = raycaster.intersectObjects([...allDoorMeshes, ...propMeshes], false);
+
+            if (intersects.length > 0 && intersects[0].distance < 3.0) {
+                const obj = intersects[0].object;
+                const foundDoor = doorData.find(d => d.mesh === obj);
+                if (foundDoor) {
+                    if (hoveredProp) { resetPropHighlight(hoveredProp); hoveredProp = null; }
+                    if (hoveredDoor !== foundDoor) {
+                        if (hoveredDoor) resetDoorHighlight(hoveredDoor);
+                        hoveredDoor = foundDoor;
+                        highlightDoor(hoveredDoor);
+                    }
+                    return;
+                }
+                const foundProp = interactiveProps.find(p => p.mesh === obj);
+                if (foundProp) {
+                    if (hoveredDoor) { resetDoorHighlight(hoveredDoor); hoveredDoor = null; }
+                    if (hoveredProp !== foundProp) {
+                        if (hoveredProp) resetPropHighlight(hoveredProp);
+                        hoveredProp = foundProp;
+                        highlightProp(hoveredProp);
+                    }
+                    return;
+                }
+            }
+            if (hoveredDoor) {
+                resetDoorHighlight(hoveredDoor);
+                hoveredDoor = null;
+            }
+            if (hoveredProp) {
+                resetPropHighlight(hoveredProp);
+                hoveredProp = null;
+            }
+        }
+
+        function highlightProp(prop) {
+            prop.mesh.material.emissiveIntensity = prop.hoverIntensity;
+            interactionDot.classList.add('active');
+            interactionHint.textContent = prop.hint;
+            interactionHint.classList.add('visible');
+        }
+
+        function resetPropHighlight(prop) {
+            prop.mesh.material.emissiveIntensity = prop.baseIntensity;
+            interactionDot.classList.remove('active');
+            interactionHint.classList.remove('visible');
+        }
+
+        function highlightDoor(dd) {
+            dd.mesh.material = dd.matHighlight;
+            interactionDot.classList.add('active');
+            interactionHint.textContent = `Tap to ${dd.currentAngle < 0.3 ? 'Open' : 'Close'} ${dd.name}`;
+            interactionHint.classList.add('visible');
+        }
+
+        function resetDoorHighlight(dd) {
+            dd.mesh.material = dd.matNormal;
+            interactionDot.classList.remove('active');
+            interactionHint.classList.remove('visible');
+        }
+
+        function interactWithDoor() {
+            if (hoveredDoor) {
+                hoveredDoor.targetAngle = hoveredDoor.currentAngle < 0.3 ? Math.PI / 2 : 0;
+                interactionHint.textContent =
+                    `Tap to ${hoveredDoor.targetAngle < 0.3 ? 'Open' : 'Close'} ${hoveredDoor.name}`;
+                // Vibration API haptic — real device support varies. Android
+                // Chrome/Firefox honor this. iOS Safari does NOT expose
+                // navigator.vibrate at all (Apple has no web haptics API), so
+                // this is a no-op there rather than a broken promise — there's
+                // no web-standard way to get real haptics on iPhone short of
+                // wrapping the page in a native shell (Capacitor/Cordova).
+                if (navigator.vibrate) navigator.vibrate(20);
+                return;
+            }
+            if (hoveredProp) {
+                hoveredProp.onInteract();
+                if (navigator.vibrate) navigator.vibrate(15);
+            }
+        }
+
+        // ==================== ENTRY SEQUENCE ====================
+        function beginEntrySequence() {
+            if (gameStarted || entryActive) return;
+            frontDoor.targetAngle = Math.PI / 2;
+            entryActive = true;
+            entryTimer = 0;
+            startOverlay.classList.add('hidden');
+            setTimeout(() => { startOverlay.style.display = 'none'; }, 1000);
+        }
+        enterBtn.addEventListener('click', beginEntrySequence);
+        enterBtn.addEventListener('touchend', (e) => { e.preventDefault(); beginEntrySequence(); }, { passive: false });
+
+        // ==================== HAMBURGER NAV MENU ====================
+        // Teleport targets for people who get lost — instant position (and,
+        // for the Game Room, floor) change rather than a guided walk.
+        const ROOM_DESTINATIONS = {
+            hallway: { x: 0, y: 1.6, z: -2.5, yaw: 0, floor: 'ground' },
+            living: { x: -3, y: 1.6, z: 1, yaw: -Math.PI / 2, floor: 'ground' },
+            bedroom: { x: 3.2, y: 1.6, z: -2.2, yaw: Math.PI / 2, floor: 'ground' },
+            kitchen: { x: 3, y: 1.6, z: 2.2, yaw: Math.PI / 2, floor: 'ground' },
+            gameroom: { x: 0, y: UPPER_EYE_Y, z: -1.5, yaw: 0, floor: 'upper' },
+            porch: { x: 0, y: 1.6, z: -4.6, yaw: 0, floor: 'ground' },
+        };
+        function teleportToRoom(key) {
+            const dest = ROOM_DESTINATIONS[key];
+            if (!dest) return;
+            entryActive = false; // in case someone opens the menu mid-entry-walk
+            gameStarted = true;
+            player.position.set(dest.x, dest.y, dest.z);
+            player.yaw = dest.yaw;
+            player.pitch = 0;
+            playerFloor = dest.floor;
+            if (dest.floor === 'ground' && dest.z < -3.85) frontDoor.targetAngle = Math.PI / 2;
+            closeRoomMenu();
+        }
+        function openRoomMenu() {
+            roomMenu.classList.add('open');
+            roomMenuOverlay.classList.add('open');
+        }
+        function closeRoomMenu() {
+            roomMenu.classList.remove('open');
+            roomMenuOverlay.classList.remove('open');
+        }
+        hamburgerBtn.addEventListener('click', () => {
+            if (roomMenu.classList.contains('open')) closeRoomMenu(); else openRoomMenu();
+        });
+        roomMenuOverlay.addEventListener('click', closeRoomMenu);
+        roomMenu.querySelectorAll('[data-room]').forEach(btn => {
+            btn.addEventListener('click', () => teleportToRoom(btn.dataset.room));
+        });
+
+        // ==================== POOL TABLE TUTORIAL MODAL ====================
+        const POOL_VIDEO_ID = 'YIsEqTna2Ao'; // "10 Years Of Pool Knowledge in One Video: How to Play Pool"
+        function openPoolModal() {
+            if (poolModalOpen) return;
+            poolModalOpen = true;
+            // Release pointer lock (desktop) so the mouse is free to click the
+            // card — otherwise the cursor stays captured and the close/link
+            // buttons are unreachable.
+            if (document.pointerLockElement) document.exitPointerLock();
+            poolModalIframe.src = `https://www.youtube.com/embed/${POOL_VIDEO_ID}?autoplay=1&rel=0`;
+            poolModalOverlay.classList.add('open');
+            poolModal.classList.add('open');
+        }
+        function closePoolModal() {
+            poolModalOpen = false;
+            poolModalOverlay.classList.remove('open');
+            poolModal.classList.remove('open');
+            poolModalIframe.src = ''; // stop playback
+        }
+        poolModalClose.addEventListener('click', closePoolModal);
+        poolModalOverlay.addEventListener('click', closePoolModal);
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && poolModalOpen) closePoolModal();
+        });
+
+        // ==================== ROOM DETECTION ====================
+        function getCurrentRoom(x, z, y = 1.6) {
+            if (y > WALL_H + 0.9) return 'GAME ROOM';
+            if (x > STAIR_X_MIN - 0.1 && x < STAIR_X_MAX + 0.1 && z > STAIR_Z_MIN && z < STAIR_Z_MAX && y > 1.9) return 'STAIRCASE';
+            if (x < -1.05 && x > -5.05 && z > -4.05 && z < 4.05) return 'LIVING ROOM';
+            if (x > 1.05 && x < 5.05 && z > -4.05 && z < -0.05) return 'BEDROOM';
+            if (x > 1.05 && x < 5.05 && z > 0.05 && z < 4.05) return 'KITCHEN';
+            if (x > -1.05 && x < 1.05 && z > -4.05 && z < 4.05) return 'HALLWAY';
+            if (z < -4.0) return 'PORCH';
+            return 'ENTRANCE';
+        }
+
+        // ==================== INPUT HANDLING ====================
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            if (e.key === 'Escape') {
+                if (document.pointerLockElement) {
+                    document.exitPointerLock();
+                    player.isLocked = false;
+                    instructionsEl.style.opacity = '1';
+                }
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        // Mouse look
+        window.addEventListener('mousemove', (e) => {
+            if (!player.isLocked) return;
+            player.yaw -= e.movementX * 0.002;
+            player.pitch -= e.movementY * 0.002;
+            player.pitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, player.pitch));
+        });
+
+        // Click to lock pointer & interact
+        renderer.domElement.addEventListener('click', (e) => {
+            if (!gameStarted) return;
+            if (!player.isLocked && !isMobile) {
+                renderer.domElement.requestPointerLock();
+                return;
+            }
+            if (player.isLocked || isMobile) {
+                interactWithDoor();
+            }
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            player.isLocked = document.pointerLockElement === renderer.domElement;
+            if (player.isLocked) {
+                instructionsEl.style.opacity = '0';
+            } else if (!isMobile) {
+                instructionsEl.style.opacity = '1';
+            }
+        });
+
+        // --- MOBILE CONTROLS ---
+        let joystickActive = false;
+        let joystickId = null;
+        let joystickCenterX = 0;
+        let joystickCenterY = 0;
+        let joystickDX = 0;         // raw target, updated on touchmove
+        let joystickDY = 0;
+        let joystickDXSmoothed = 0; // inertia-eased value actually consumed in animate()
+        let joystickDYSmoothed = 0;
+        const joystickMaxRadius = 55;
+        const joystickDeadZone = 0.12; // fraction of max radius — kills thumb-tremor drift
+
+        let lookActive = false;
+        let lookId = null;
+        let lookLastX = 0;
+        let lookLastY = 0;
+
+        // Two-finger pinch on the canvas walks the player forward/backward —
+        // separate from the joystick/look zones so it works from anywhere.
+        let pinchActive = false;
+        let pinchLastDist = 0;
+        let walkPinchInput = 0; // accumulated per-frame pinch delta, consumed and decayed in animate()
+        const PINCH_MOVE_SPEED = 2.2; // world units per 100px of pinch delta
+
+        function getTouchPos(touch) {
+            return { x: touch.clientX, y: touch.clientY };
+        }
+
+        joystickZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (!gameStarted || joystickActive) return;
+            const touch = e.changedTouches[0];
+            joystickId = touch.identifier;
+            joystickActive = true;
+            const rect = joystickZone.getBoundingClientRect();
+            joystickCenterX = rect.left + rect.width / 2;
+            joystickCenterY = rect.top + rect.height / 2;
+            updateJoystickKnob(touch.clientX, touch.clientY);
+        }, { passive: false });
+
+        joystickZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === joystickId) {
+                    updateJoystickKnob(touch.clientX, touch.clientY);
+                }
+            }
+        }, { passive: false });
+
+        joystickZone.addEventListener('touchend', (e) => {
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === joystickId) {
+                    joystickActive = false;
+                    joystickId = null;
+                    joystickDX = 0;
+                    joystickDY = 0;
+                    joystickKnob.style.transform = 'translate(-50%, -50%)';
+                    joystickKnob.style.boxShadow = '0 0 18px rgba(0,240,255,0.5)';
+                }
+            }
+        });
+        joystickZone.addEventListener('touchcancel', () => {
+            joystickActive = false;
+            joystickId = null;
+            joystickDX = 0;
+            joystickDY = 0;
+            joystickKnob.style.transform = 'translate(-50%, -50%)';
+            joystickKnob.style.boxShadow = '0 0 18px rgba(0,240,255,0.5)';
+        });
+
+        function updateJoystickKnob(tx, ty) {
+            let dx = tx - joystickCenterX;
+            let dy = ty - joystickCenterY;
+            const rawDist = Math.sqrt(dx * dx + dy * dy);
+            const clampedDist = Math.min(rawDist, joystickMaxRadius);
+            const ux = rawDist > 0 ? dx / rawDist : 0; // unit direction
+            const uy = rawDist > 0 ? dy / rawDist : 0;
+            dx = ux * clampedDist;
+            dy = uy * clampedDist;
+
+            // Dead zone + ease curve: kills thumb tremor near center, then ramps
+            // up faster than linear so small pushes stay controllable while full
+            // deflection still reaches max speed — native-feeling instead of a
+            // raw 1:1 linear stick.
+            let mag = clampedDist / joystickMaxRadius; // 0..1
+            mag = mag < joystickDeadZone ? 0 : Math.pow((mag - joystickDeadZone) / (1 - joystickDeadZone), 0.75);
+
+            joystickDX = ux * mag;
+            joystickDY = uy * mag;
+            joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            joystickKnob.style.boxShadow =
+                `0 0 ${18 + clampedDist * 0.6}px rgba(0,240,255,${0.5 + clampedDist / joystickMaxRadius * 0.5})`;
+        }
+
+        // touch-anywhere-on-right-half look, with tap-vs-drag distinction (a
+        // stationary tap opens/closes a door the crosshair is on — matches how
+        // PUBG/COD Mobile/Fortnite/Roblox split "swipe to look" from "tap to
+        // interact" on the same surface) and two-finger pinch-in-zone for
+        // walking forward/back, matching desktop scroll-to-zoom conventions.
+        const lookTouches = new Map(); // identifier -> {x, y}
+        let lookMoved = false;
+        const TAP_MOVE_THRESHOLD = 10; // px — below this, touchend counts as a tap
+
+        lookZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (!gameStarted) return;
+            for (const touch of e.changedTouches) {
+                lookTouches.set(touch.identifier, { x: touch.clientX, y: touch.clientY });
+            }
+            if (lookTouches.size >= 2) {
+                // Second finger down → switch to pinch-to-walk, cancel single-finger look
+                lookActive = false;
+                lookId = null;
+                pinchActive = true;
+                const pts = [...lookTouches.values()];
+                pinchLastDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            } else if (!lookActive) {
+                const touch = e.changedTouches[0];
+                lookId = touch.identifier;
+                lookActive = true;
+                lookMoved = false;
+                lookLastX = touch.clientX;
+                lookLastY = touch.clientY;
+                document.getElementById('look-zone-hint').style.opacity = '0';
+            }
+        }, { passive: false });
+
+        lookZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const touch of e.changedTouches) {
+                if (lookTouches.has(touch.identifier)) {
+                    lookTouches.set(touch.identifier, { x: touch.clientX, y: touch.clientY });
+                }
+            }
+            if (pinchActive && lookTouches.size >= 2) {
+                const pts = [...lookTouches.values()];
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                const delta = dist - pinchLastDist;
+                walkPinchInput -= (delta / 100) * PINCH_MOVE_SPEED; // fingers apart → walk forward, together → back
+                pinchLastDist = dist;
+                return;
+            }
+            if (lookActive) {
+                for (const touch of e.changedTouches) {
+                    if (touch.identifier === lookId) {
+                        const dx = touch.clientX - lookLastX;
+                        const dy = touch.clientY - lookLastY;
+                        if (Math.abs(dx) + Math.abs(dy) > TAP_MOVE_THRESHOLD) lookMoved = true;
+                        player.yaw -= dx * 0.004;
+                        player.pitch -= dy * 0.004;
+                        player.pitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, player.pitch));
+                        lookLastX = touch.clientX;
+                        lookLastY = touch.clientY;
+                    }
+                }
+            }
+        }, { passive: false });
+
+        function endLookTouch(touch) {
+            lookTouches.delete(touch.identifier);
+            if (touch.identifier === lookId) {
+                if (!lookMoved && (hoveredDoor || hoveredProp)) interactWithDoor();
+                lookActive = false;
+                lookId = null;
+            }
+            if (lookTouches.size < 2) pinchActive = false;
+        }
+        lookZone.addEventListener('touchend', (e) => {
+            for (const touch of e.changedTouches) endLookTouch(touch);
+        });
+        lookZone.addEventListener('touchcancel', (e) => {
+            for (const touch of e.changedTouches) endLookTouch(touch);
+        });
+
+        // Global touch for door interaction on mobile
+        window.addEventListener('touchend', (e) => {
+            if (!isMobile) return;
+            // Ignore if touch was on joystick or look zone
+            const touch = e.changedTouches[0];
+            const el = document.elementFromPoint(touch.clientX, touch.clientY);
+            if (el && (joystickZone.contains(el) || lookZone.contains(el))) return;
+            if (hoveredDoor || hoveredProp) {
+                interactWithDoor();
+            }
+        });
+
+        // ==================== ANIMATION LOOP ====================
+        const clock = new THREE.Clock();
+        let lastRoomLabel = 'ENTRANCE';
+        let roomLabelTimer = 0;
+
+        // Reused vectors — avoid allocating two new THREE.Vector3 every frame.
+        const _forward = new THREE.Vector3();
+        const _right = new THREE.Vector3();
+
+        // --- Dynamic resolution scaling ---
+        // Rolling FPS average over a short window; step pixelRatio down under
+        // sustained pressure, back up once frame time recovers. Stepping
+        // (rather than a continuous formula) avoids visibly "breathing"
+        // resolution changes on borderline frames.
+        let fpsWindow = [];
+        let fpsCheckTimer = 0;
+        const FPS_CHECK_INTERVAL = 1.0; // seconds between step decisions
+        const FPS_STEP_DOWN = 50;
+        const FPS_STEP_UP = 56;
+
+        // --- Idle throttle ---
+        // Ambient particles + neon pulse keep animating even when idle (a hard
+        // "stop rendering" would freeze those), but the frame rate is capped
+        // lower while nothing is moving/turning/interacting — most of the
+        // battery cost of a static frame is still paid at 60fps vs ~30fps.
+        let idleTimer = 0;
+        let idleFrameAccum = 0;
+        let lastFrameTime = performance.now();
+        let lastYaw = player.yaw, lastPitch = player.pitch;
+        const IDLE_FPS_CAP = 30;
+        const IDLE_THRESHOLD = 2.0; // seconds of no input before throttling
+
+        function applyPixelRatio() {
+            const vv = window.visualViewport;
+            const w = vv ? vv.width : window.innerWidth;
+            const h = vv ? vv.height : window.innerHeight;
+            const ratio = Math.min(PIXEL_RATIO_STEPS[pixelRatioStepIdx], deviceDPR);
+            renderer.setPixelRatio(ratio);
+            renderer.setSize(w, h);
+            if (composer) composer.setSize(w, h);
+            if (bloomPass) bloomPass.resolution.set(w, h);
+        }
+
+        // FPS readout element (debug/HUD, toggled from the HUD build below)
+        const fpsLabel = document.createElement('div');
+        fpsLabel.id = 'fps-label';
+        fpsLabel.style.cssText = 'position:fixed;top:70px;left:18px;z-index:9;color:rgba(0,240,255,0.55);font-size:11px;font-family:monospace;pointer-events:none;';
+        document.body.appendChild(fpsLabel);
+        let fpsDisplayAccum = 0, fpsDisplayFrames = 0, fpsDisplayTimer = 0;
+
+        let cullFrameCounter = 0;
+        let reflectionFrameCounter = 0;
+
+        function animate(timestamp) {
+            requestAnimationFrame(animate);
+
+            const now = performance.now();
+            const frameDt = (now - lastFrameTime) / 1000;
+            lastFrameTime = now;
+
+            // Paused states: context lost, tab hidden. Still reschedule rAF
+            // above so we resume immediately once unpaused, but skip all work.
+            if (renderingPaused) return;
+
+            // Idle FPS cap — skip this frame's work/render if we're under the
+            // throttle and haven't waited long enough since the last one.
+            if (idleTimer > IDLE_THRESHOLD) {
+                idleFrameAccum += frameDt;
+                if (idleFrameAccum < 1 / IDLE_FPS_CAP) return;
+                idleFrameAccum = 0;
+            }
+
+            const dt = Math.min(clock.getDelta(), 0.15);
+            const moveSpeed = 3.5;
+
+            // Determine movement input
+            let forwardInput = 0;
+            let rightInput = 0;
+            let inputActive = false;
+
+            if (gameStarted && !entryActive && !poolModalOpen) {
+            if (player.isLocked || isMobile) {
+                if (isMobile && joystickActive) {
+                    // Inertia: ease the smoothed stick value toward the raw
+                    // (already dead-zoned/curved) target rather than snapping,
+                    // so small thumb jitters don't read as stutter.
+                    joystickDXSmoothed += (joystickDX - joystickDXSmoothed) * Math.min(dt * 14, 1);
+                    joystickDYSmoothed += (joystickDY - joystickDYSmoothed) * Math.min(dt * 14, 1);
+                    forwardInput = -joystickDYSmoothed;
+                    rightInput = joystickDXSmoothed;
+                    if (Math.abs(joystickDX) > 0.01 || Math.abs(joystickDY) > 0.01) inputActive = true;
+                } else if (!isMobile) {
+                    if (keys['w'] || keys['arrowup']) forwardInput += 1;
+                    if (keys['s'] || keys['arrowdown']) forwardInput -= 1;
+                    if (keys['a'] || keys['arrowleft']) rightInput -= 1;
+                    if (keys['d'] || keys['arrowright']) rightInput += 1;
+                    if (forwardInput || rightInput) inputActive = true;
+                } else {
+                    // Joystick released but still easing back toward zero
+                    joystickDXSmoothed += (0 - joystickDXSmoothed) * Math.min(dt * 14, 1);
+                    joystickDYSmoothed += (0 - joystickDYSmoothed) * Math.min(dt * 14, 1);
+                }
+            }
+
+            // Pinch-to-walk: accumulated impulse from the pinch gesture,
+            // consumed here and decayed so it reads as a smooth push rather
+            // than a step function tied to touchmove event timing.
+            if (Math.abs(walkPinchInput) > 0.001) {
+                forwardInput += Math.max(-1, Math.min(1, walkPinchInput));
+                walkPinchInput *= Math.max(0, 1 - dt * 6);
+                inputActive = true;
+            }
+
+            if (player.isLocked && (Math.abs(player.yaw - lastYaw) > 0.0005 || Math.abs(player.pitch - lastPitch) > 0.0005)) inputActive = true;
+            lastYaw = player.yaw; lastPitch = player.pitch;
+
+            if (inputActive) idleTimer = 0; else idleTimer += dt;
+
+            // Normalize
+            const inputMag = Math.sqrt(forwardInput * forwardInput + rightInput * rightInput);
+            if (inputMag > 1) {
+                forwardInput /= inputMag;
+                rightInput /= inputMag;
+            }
+
+            // Calculate movement in world space (reused vectors, no per-frame alloc)
+            _forward.set(Math.sin(player.yaw), 0, Math.cos(player.yaw)).normalize();
+            _right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw)).normalize();
+
+            const moveX = _forward.x * forwardInput * moveSpeed * dt + _right.x * rightInput * moveSpeed * dt;
+            const moveZ = _forward.z * forwardInput * moveSpeed * dt + _right.z * rightInput * moveSpeed * dt;
+
+            const newX = player.position.x + moveX;
+            const newZ = player.position.z + moveZ;
+
+            const resolved = resolvePosition(newX, newZ, 0.35, playerFloor);
+            player.position.x = resolved.x;
+            player.position.z = resolved.z;
+
+            // On the staircase, eye height interpolates with progress along Z;
+            // off it, height snaps to whichever floor was last confirmed.
+            const onStairs = player.position.x > STAIR_X_MIN && player.position.x < STAIR_X_MAX &&
+                player.position.z > STAIR_Z_MIN && player.position.z < STAIR_Z_MAX;
+            if (onStairs) {
+                const t = Math.max(0, Math.min(1, (player.position.z - STAIR_Z_MIN) / (STAIR_Z_MAX - STAIR_Z_MIN)));
+                const targetY = GROUND_EYE_Y + t * (UPPER_EYE_Y - GROUND_EYE_Y);
+                player.position.y += (targetY - player.position.y) * Math.min(1, dt * 8);
+                if (t >= 0.97) playerFloor = 'upper';
+                else if (t <= 0.03) playerFloor = 'ground';
+            } else {
+                player.position.y = playerFloor === 'upper' ? UPPER_EYE_Y : GROUND_EYE_Y;
+            }
+            } // end gameStarted && !entryActive
+
+            // Drive the scripted porch → hallway walk-in once Enter is clicked.
+            if (entryActive) {
+                entryTimer += dt;
+                const et = Math.min(1, entryTimer / ENTRY_DURATION);
+                const eased = et < 0.5 ? 2 * et * et : 1 - Math.pow(-2 * et + 2, 2) / 2;
+                player.position.lerpVectors(entryStartPos, entryEndPos, eased);
+                if (et >= 1) {
+                    entryActive = false;
+                    gameStarted = true;
+                    hamburgerBtn.classList.add('visible');
+                }
+            }
+
+            // Smooth door animations
+            for (const dd of doorData) {
+                const diff = dd.targetAngle - dd.currentAngle;
+                if (Math.abs(diff) > 0.001) {
+                    dd.currentAngle += diff * Math.min(dt * 8, 1);
+                    if (Math.abs(diff) < 0.002) dd.currentAngle = dd.targetAngle;
+                    dd.group.rotation.y = (dd.baseRotation || 0) + dd.currentAngle * dd.openDirection;
+                    idleTimer = 0; // door still swinging — don't throttle mid-animation
+                }
+            }
+
+            // Update camera
+            updateCamera();
+
+            // Raycasting for door interaction
+            updateRaycasting();
+
+            // Room detection
+            const currentRoom = getCurrentRoom(player.position.x, player.position.z, player.position.y);
+            if (currentRoom !== lastRoomLabel) {
+                lastRoomLabel = currentRoom;
+                roomLabelTimer = 2.0;
+                hudRoomLabel.textContent = currentRoom;
+                hudRoomLabel.style.opacity = '1';
+                hudRoomLabel.style.color = '#fff';
+                hudRoomLabel.style.textShadow = '0 0 20px rgba(0,240,255,0.7)';
+            }
+            if (roomLabelTimer > 0) {
+                roomLabelTimer -= dt;
+                if (roomLabelTimer < 0.5) {
+                    hudRoomLabel.style.opacity = Math.max(0.4, roomLabelTimer / 0.5 * 0.6 + 0.4);
+                }
+                if (roomLabelTimer <= 0) {
+                    hudRoomLabel.style.opacity = '0.55';
+                    hudRoomLabel.style.textShadow = '0 0 10px rgba(0,240,255,0.3)';
+                }
+            }
+            updateCompass();
+
+            // Room-based furniture culling — every 12 frames is plenty since
+            // rooms don't change that often; checking every frame would just
+            // burn CPU on a value that's usually unchanged.
+            cullFrameCounter++;
+            if (cullFrameCounter % 12 === 0) {
+                const allowed = ROOM_ADJACENCY[currentRoom] || [currentRoom];
+                for (const [roomName, groupKey] of Object.entries(ROOM_TO_GROUP)) {
+                    roomGroups[groupKey].visible = allowed.includes(roomName);
+                }
+            }
+
+            // Reflection probe refresh — see setup comment above for why this
+            // isn't done every frame.
+            if (cubeCamera && tierCfg.reflectionProbe) {
+                reflectionFrameCounter++;
+                if (reflectionFrameCounter % 15 === 0) {
+                    cubeCamera.position.set(player.position.x, 1.6, player.position.z);
+                    glassMeshes.forEach(m => m.visible = false); // avoid glass reflecting itself
+                    cubeCamera.update(renderer, scene);
+                    glassMeshes.forEach(m => m.visible = true);
+                }
+            }
+
+            // Animate particles
+            const time = timestamp * 0.001;
+            const posArray = particles.geometry.attributes.position.array;
+            for (let i = 0; i < particleCount; i++) {
+                const pd = particleDataArr[i];
+                const idx = i * 3;
+                posArray[idx] = pd.baseX + Math.sin(time * pd.speedX + pd.phase) * pd.amplitude;
+                posArray[idx + 1] = pd.baseY + Math.cos(time * pd.speedY + pd.phase) * pd.amplitude * 0.6;
+                posArray[idx + 2] = pd.baseZ + Math.cos(time * pd.speedZ + pd.phase) * pd.amplitude;
+                // Clamp particles to stay inside house
+                posArray[idx] = Math.max(-5.3, Math.min(5.3, posArray[idx]));
+                posArray[idx + 1] = Math.max(0.1, Math.min(2.7, posArray[idx + 1]));
+                posArray[idx + 2] = Math.max(-4.3, Math.min(4.3, posArray[idx + 2]));
+            }
+            particles.geometry.attributes.position.needsUpdate = true;
+
+            // Subtle neon pulse on strips
+            const pulseIntensity = 2.5 + Math.sin(time * 1.8) * 0.6;
+            neonMaterial.emissiveIntensity = pulseIntensity;
+            neonPurpleMaterial.emissiveIntensity = pulseIntensity * 0.9;
+
+            // Render — via the bloom composer on mid/high tier, straight to the
+            // renderer on low tier where post-processing isn't worth the cost.
+            if (composer) composer.render(); else renderer.render(scene, camera);
+
+            // --- Dynamic resolution scaling ---
+            fpsWindow.push(1 / Math.max(frameDt, 0.0001));
+            if (fpsWindow.length > 30) fpsWindow.shift();
+            fpsCheckTimer += frameDt;
+            if (fpsCheckTimer >= FPS_CHECK_INTERVAL && fpsWindow.length >= 15) {
+                fpsCheckTimer = 0;
+                const avgFps = fpsWindow.reduce((a, b) => a + b, 0) / fpsWindow.length;
+                if (avgFps < FPS_STEP_DOWN && pixelRatioStepIdx > 0) {
+                    pixelRatioStepIdx--;
+                    applyPixelRatio();
+                } else if (avgFps > FPS_STEP_UP && pixelRatioStepIdx < PIXEL_RATIO_STEPS.length - 1) {
+                    pixelRatioStepIdx++;
+                    applyPixelRatio();
+                }
+            }
+            fpsDisplayAccum += 1 / Math.max(frameDt, 0.0001);
+            fpsDisplayFrames++;
+            fpsDisplayTimer += frameDt;
+            if (fpsDisplayTimer > 0.5) {
+                fpsLabel.textContent = `${Math.round(fpsDisplayAccum / fpsDisplayFrames)} fps · ${deviceTier} · ${PIXEL_RATIO_STEPS[pixelRatioStepIdx].toFixed(1)}x`;
+                fpsDisplayAccum = 0; fpsDisplayFrames = 0; fpsDisplayTimer = 0;
+            }
+
+            // Fade instructions
+            if (!isMobile && !player.isLocked && instructionsEl.style.opacity !== '1') {
+                instructionsEl.style.opacity = '1';
+            }
+        }
+
+        // ==================== RESIZE ====================
+        function handleViewportResize() {
+            // visualViewport reflects the actual visible area once Safari's
+            // address bar has shown/hidden — window.innerHeight alone lags a
+            // frame behind that on iOS, which is what causes the canvas to
+            // visibly snap/jump. dvh in the CSS handles the layout box; this
+            // keeps the renderer's pixel buffer and camera aspect in sync with it.
+            const vv = window.visualViewport;
+            const w = vv ? vv.width : window.innerWidth;
+            const h = vv ? vv.height : window.innerHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+            if (composer) composer.setSize(w, h);
+            if (bloomPass) bloomPass.resolution.set(w, h);
+        }
+        window.addEventListener('resize', handleViewportResize);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', handleViewportResize);
+            window.visualViewport.addEventListener('scroll', handleViewportResize);
+        }
+
+        // ==================== INITIAL SETUP ====================
+        updateCamera(false);
+        // Set initial yaw to face into the house (+Z direction)
+        player.yaw = 0;
+        updateCamera(false);
+
+        // Hide instructions after a few seconds on desktop
+        if (!isMobile) {
+            setTimeout(() => {
+                if (!player.isLocked) {
+                    instructionsEl.style.opacity = '0.6';
+                }
+            }, 8000);
+        }
+
+        // ==================== START ====================
+        console.log('🏠 Futuristic Smart House Ready');
+        console.log('  Desktop: Click to lock mouse, WASD move, click doors to interact');
+        console.log('  Mobile: Left joystick move, right zone look, tap doors');
+        console.log('  Rooms: Living Room | Bedroom | Kitchen | Hallway | Porch');
+        console.log('  Doors: Front Door, Bedroom Door, Kitchen Door');
+        console.log('  Press ESC to unlock mouse');
+
+        requestAnimationFrame(animate);
+
+        // Export for debugging
+        window.houseApp = {
+            scene,
+            camera,
+            player,
+            doorData,
+            frontDoor,
+            bedroomDoor,
+            kitchenDoor,
+            hoveredDoor,
+            hoveredProp,
+            getCurrentRoom,
+            interactWithDoor,
+        };
+    </script>
+</body>
+</html>
